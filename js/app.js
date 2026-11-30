@@ -1245,6 +1245,7 @@
   // ---------------------------------------------- seção inferior
   const ABAS = [
     { id: 'ep', titulo: 'Espírito de Profecia' },
+    { id: 'teoricos', titulo: 'Teóricos' },
     { id: 'contexto', titulo: 'Contexto Histórico' },
     { id: 'mapa', titulo: 'Mapa' },
     { id: 'fotos', titulo: 'Fotos' },
@@ -1259,6 +1260,10 @@
       const cs = S.citacoes.filter(c => c.secao === 'ep');
       corpo = `<div class="lista-cit">${cs.map(cartaoCitacao).join('') || '<p class="vazio">Nenhuma citação do Espírito de Profecia neste versículo.</p>'}</div>
         <button class="btn add" data-acao="nova-cit" data-secao="ep">${I.plus} Adicionar citação do Espírito de Profecia</button>`;
+    } else if (S.aba === 'teoricos') {
+      const cs = S.citacoes.filter(c => c.secao === 'teoricos');
+      corpo = `<div class="lista-cit">${cs.map(cartaoCitacao).join('') || '<p class="vazio">Nenhuma citação de teóricos neste versículo.</p>'}</div>
+        <button class="btn add" data-acao="nova-cit" data-secao="teoricos">${I.plus} Adicionar citação de teórico</button>`;
     } else if (S.aba === 'contexto') {
       const blocos = S.blocos.filter(b => b.secao === 'contexto');
       const ano = blocos.find(b => b.titulo_tipo === 'ano');
