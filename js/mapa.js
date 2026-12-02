@@ -110,7 +110,7 @@
           </div>
           <span class="mapa-status" aria-live="polite"></span>
           <div class="mapa-aberto" hidden>
-            <span class="ma-txt">Mapa salvo: <b class="ma-nome"></b> <i class="ma-alterado" hidden>· alterações não salvas</i></span>
+            <span class="ma-txt">Mapa salvo: <b class="ma-nome"></b> <i class="ma-alterado" hidden>· salvando…</i></span>
             <button type="button" class="ma-fechar" data-acao="fechar-salvo">Voltar ao mapa do versículo</button>
           </div>
           <div class="mapa-dialogo" role="dialog" aria-modal="false" hidden><div class="mapa-confirma-cartao"></div></div>
@@ -181,8 +181,13 @@
     const vistaAtual = () => { const c = map.getCenter(); return { lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), zoom: map.getZoom(), base: estado.base }; };
     function salvarJa() {
       timer = null;
-      if (estado.aberto) {   // mapa salvo aberto: só marca que há alterações; grava com "Salvar mapa"
-        if (Date.now() > ignorarAte) { estado.alterado = true; faixaAberto(); }
+      if (estado.aberto) {   // mapa salvo aberto: cada alteração é gravada nele automaticamente
+        if (Date.now() <= ignorarAte) return;
+        const aberto = estado.aberto;
+        estado.alterado = true; faixaAberto(); marcar('Salvando no mapa…');
+        Promise.resolve(opcoes.mapas.atualizar(aberto.id, { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) }))
+          .then(() => { if (estado.aberto === aberto) { estado.alterado = false; faixaAberto(); } marcar(`Salvo em “${aberto.nome}”`); setTimeout(() => marcar(''), 1400); })
+          .catch(e => marcar('Não salvou: ' + (e && e.message || 'erro')));
         return;
       }
       estado.vista = vistaAtual();
@@ -431,15 +436,16 @@
       if (!opcoes.mapas) return semMapas();
       escolher(null); map.closePopup();
       const nome0 = estado.aberto ? estado.aberto.nome : (opcoes.refTexto ? 'Mapa de ' + opcoes.refTexto : '');
-      dialogo(`<p class="md-titulo">Salvar mapa</p>
-        <p class="md-dica">O mapa fica guardado exatamente como está agora: posição, zoom, tipo de mapa e desenhos.</p>
+      dialogo(`<p class="md-titulo">${estado.aberto ? 'Salvar como novo mapa' : 'Salvar mapa'}</p>
+        <p class="md-dica">${estado.aberto ? `As alterações já vão sendo salvas em “${h(estado.aberto.nome)}”. Aqui você cria uma cópia com outro nome.`
+          : 'O mapa fica guardado como está agora: posição, zoom, tipo de mapa e desenhos. Depois disso, cada alteração é salva nele automaticamente.'}</p>
         <label class="md-campo">Nome do mapa<input class="md-nome" maxlength="80" value="${h(nome0)}" placeholder="Ex.: Viagem de Abraão"></label>
         <div class="mapa-confirma-acoes">
           <button type="button" class="ed-ok sec" data-md="cancelar">Cancelar</button>
-          ${estado.aberto ? '<button type="button" class="ed-ok sec" data-md="novo">Salvar como novo</button><button type="button" class="ed-ok" data-md="atualizar">Salvar alterações</button>' : '<button type="button" class="ed-ok" data-md="novo">Salvar</button>'}
+          <button type="button" class="ed-ok" data-md="novo">${estado.aberto ? 'Criar cópia' : 'Salvar'}</button>
         </div>`, (cart) => {
         const inp = cart.querySelector('.md-nome');
-        inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') cart.querySelector('[data-md="atualizar"], [data-md="novo"]:last-child').click(); });
+        inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') cart.querySelector('[data-md="novo"]').click(); });
         cart.onclick = async (ev) => {
           const b = ev.target.closest('[data-md]'); if (!b) return;
           if (b.dataset.md === 'cancelar') return fecharDialogo();
@@ -447,13 +453,10 @@
           if (!nome) { inp.focus(); inp.classList.add('erro'); return; }
           b.disabled = true;
           try {
-            if (b.dataset.md === 'atualizar') {
-              await opcoes.mapas.atualizar(estado.aberto.id, registro(nome));
-              estado.aberto.nome = nome; estado.alterado = false; faixaAberto();
-            } else {
-              const novo = await opcoes.mapas.criar(registro(nome));
-              if (estado.aberto) { estado.aberto = novo; estado.alterado = false; faixaAberto(); }
-            }
+            if (timer) { clearTimeout(timer); salvarJa(); }   // não perde a última alteração
+            const novo = await opcoes.mapas.criar(registro(nome));
+            if (!estado.aberto) copiaVerso = { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) };
+            estado.aberto = { ...(novo || {}), nome: (novo && novo.nome) || nome }; estado.alterado = false; faixaAberto();
             fecharDialogo(); marcar(`Mapa “${nome}” salvo`); setTimeout(() => marcar(''), 1800);
           } catch (e) { b.disabled = false; marcar('Não salvou: ' + (e && e.message || 'erro')); }
         };
@@ -474,7 +477,11 @@
           const vis = lista.filter(m => !q || m.nome.toLowerCase().includes(q));
           $lista.innerHTML = vis.length ? vis.map(m => `<div class="md-item" role="listitem" data-id="${h(m.id)}">
               <button type="button" class="md-abrir" data-md="abrir"><b>${h(m.nome)}</b><small>${m.livro ? h(`${m.livro} ${m.capitulo}:${m.versiculo}`) + ' · ' : ''}${h(dataCurta(m.atualizado_em || m.criado_em))}</small></button>
-              <button type="button" class="md-apagar" data-md="apagar" title="Excluir" aria-label="Excluir ${h(m.nome)}"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+              <div class="md-item-acoes">
+                <button type="button" class="md-acao" data-md="abrir" title="Abrir e editar" aria-label="Editar ${h(m.nome)}"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg><span>Editar</span></button>
+                <button type="button" class="md-acao" data-md="renomear" title="Renomear" aria-label="Renomear ${h(m.nome)}"><svg viewBox="0 0 24 24"><path d="M4 7V5h11v2M9.5 5v14M7 19h5"/><path d="M16 13h5M18.5 10.5v8"/></svg><span>Renomear</span></button>
+                <button type="button" class="md-apagar" data-md="apagar" title="Excluir" aria-label="Excluir ${h(m.nome)}"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+              </div>
             </div>`).join('') : `<p class="md-dica">${lista.length ? 'Nenhum mapa com esse nome.' : 'Você ainda não salvou nenhum mapa. Use “Salvar mapa”.'}</p>`;
         };
         $f.oninput = desenharLista;
@@ -483,6 +490,24 @@
           if (b.dataset.md === 'cancelar') return fecharDialogo();
           const item = b.closest('[data-id]'); const m = item && lista.find(x => x.id === item.dataset.id); if (!m) return;
           if (b.dataset.md === 'abrir') { fecharDialogo(); return abrirSalvo(m); }
+          if (b.dataset.md === 'renomear') {
+            item.innerHTML = `<div class="md-renomear"><input class="md-novo-nome" maxlength="80" value="${h(m.nome)}" aria-label="Novo nome">
+              <button type="button" class="ed-ok sec" data-md="ren-cancelar">Cancelar</button><button type="button" class="ed-ok" data-md="ren-ok">Salvar</button></div>`;
+            const inp = item.querySelector('.md-novo-nome'); inp.focus(); inp.select();
+            inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') item.querySelector('[data-md="ren-ok"]').click(); if (ev.key === 'Escape') { ev.stopPropagation(); desenharLista(); } });
+            return;
+          }
+          if (b.dataset.md === 'ren-cancelar') return desenharLista();
+          if (b.dataset.md === 'ren-ok') {
+            const inp = item.querySelector('.md-novo-nome'), nome = inp.value.trim();
+            if (!nome) { inp.classList.add('erro'); inp.focus(); return; }
+            b.disabled = true;
+            try { await opcoes.mapas.atualizar(m.id, { nome }); } catch (e) { b.disabled = false; return marcar('Não renomeou: ' + (e && e.message || 'erro')); }
+            m.nome = nome;
+            if (estado.aberto && estado.aberto.id === m.id) { estado.aberto.nome = nome; faixaAberto(); }
+            lista.sort((a, c) => a.nome.localeCompare(c.nome, 'pt-BR'));
+            return desenharLista();
+          }
           if (b.dataset.md === 'apagar') {
             if (!b.classList.contains('confirmar')) { b.classList.add('confirmar'); b.innerHTML = 'Excluir?'; return; }
             try { await opcoes.mapas.apagar(m.id); } catch (e) { return marcar('Não excluiu: ' + e.message); }
@@ -497,8 +522,8 @@
       });
     }
     function abrirSalvo(m) {
+      if (timer) { clearTimeout(timer); salvarJa(); }   // grava a última alteração antes de trocar de mapa
       if (!estado.aberto) {
-        if (timer) { clearTimeout(timer); salvarJa(); }   // grava o mapa do versículo antes de trocar
         copiaVerso = { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) };
       }
       estado.aberto = { ...m }; estado.alterado = false;
@@ -511,20 +536,8 @@
       copiaVerso = null;
     }
     function fecharSalvo() {
-      if (!estado.alterado) return voltarAoVerso();
-      dialogo(`<p class="md-titulo">Alterações não salvas</p>
-        <p class="md-dica">O mapa “${h(estado.aberto.nome)}” foi alterado. O que fazer com as alterações?</p>
-        <div class="mapa-confirma-acoes"><button type="button" class="ed-ok sec" data-md="cancelar">Continuar editando</button>
-          <button type="button" class="ed-excluir" data-md="descartar">Descartar</button><button type="button" class="ed-ok" data-md="salvar">Salvar e voltar</button></div>`, (cart) => {
-        cart.onclick = async (ev) => {
-          const b = ev.target.closest('[data-md]'); if (!b) return;
-          if (b.dataset.md === 'cancelar') return fecharDialogo();
-          if (b.dataset.md === 'salvar') {
-            try { await opcoes.mapas.atualizar(estado.aberto.id, registro(estado.aberto.nome)); } catch (e) { return marcar('Não salvou: ' + e.message); }
-          }
-          fecharDialogo(); voltarAoVerso();
-        };
-      });
+      if (timer) { clearTimeout(timer); salvarJa(); }   // grava a última alteração antes de sair
+      return voltarAoVerso();
     }
     el.querySelector('[data-acao="salvar-mapa"]').onclick = dialogoSalvar;
     el.querySelector('[data-acao="buscar-mapas"]').onclick = dialogoBuscar;

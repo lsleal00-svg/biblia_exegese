@@ -835,3 +835,13 @@ body.pode-instalar .icone[data-acao="instalar"] { display: inline-grid !importan
 
 /* o Leaflet põe margem grande nos <p> dos popups; nos cartões do mapa o título fica junto do conteúdo */
 .mapa-popup .leaflet-popup-content p.mapa-editor-titulo { margin: 0; }
+
+/* Meus mapas: Editar, Renomear e Excluir */
+.md-item-acoes { display: flex; gap: 6px; }
+.md-acao { border: 1px solid var(--linha); border-radius: 10px; background: #fff; color: var(--tinta); padding: 0 10px; display: flex; align-items: center; gap: 5px; font-weight: 700; font-size: 12.5px; }
+.md-acao svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+@media (hover: hover) and (pointer: fine) { .md-acao:hover { border-color: var(--ouro); background: #fffaf0; } }
+@media (max-width: 560px) { .md-acao span { display: none; } .md-acao { padding: 0 9px; } .md-item { flex-wrap: wrap; } }
+.md-renomear { flex: 1; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.md-renomear input { flex: 1 1 160px; min-width: 0; padding: 8px 10px; border: 1px solid var(--ouro); border-radius: 10px; font: inherit; }
+.md-renomear input.erro { border-color: var(--perigo); }
