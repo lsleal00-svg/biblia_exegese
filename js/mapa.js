@@ -291,13 +291,14 @@
         ${temNome ? `<label>Nome<input class="ed-nome" value="${h(e.nome || '')}" placeholder="${{ monte: 'Ex.: Monte Moriá', floresta: 'Ex.: Floresta do Líbano' }[e.tipo] || 'Ex.: Ur dos Caldeus'}" maxlength="60"></label>` : ''}
         ${e.tipo === 'texto' ? `<label>Texto<textarea class="ed-texto" rows="2" maxlength="140">${h(e.texto || '')}</textarea></label>
           <div class="ed-tams" role="group" aria-label="Tamanho">${['p', 'm', 'g'].map(t => `<button type="button" data-tam="${t}" class="${(e.tam || 'm') === t ? 'ativo' : ''}">${{ p: 'Pequeno', m: 'Médio', g: 'Grande' }[t]}</button>`).join('')}</div>` : ''}
-        ${e.tipo === 'comentario' ? `<label>Comentário<textarea class="ed-coment" rows="5" maxlength="2000" placeholder="Escreva o comentário…">${h(e.texto || '')}</textarea></label>` : ''}
+        ${e.tipo === 'comentario' ? `<textarea class="ed-coment" rows="3" maxlength="2000" aria-label="Texto do comentário" placeholder="Escreva aqui o comentário. No mapa aparece só o balão.">${h(e.texto || '')}</textarea>` : ''}
         ${e.tipo === 'pincel' ? `<div class="ed-tams" role="group" aria-label="Espessura">${['p', 'm', 'g'].map(t => `<button type="button" data-tam="${t}" class="${(e.tam || 'm') === t ? 'ativo' : ''}">${{ p: 'Fino', m: 'Médio', g: 'Largo' }[t]}</button>`).join('')}</div>` : ''}
         ${temCor ? `<div class="ed-cores">${CORES.map(c => `<button type="button" data-cor="${c}" style="--c:${c}" class="${(e.cor || '') === c ? 'ativa' : ''}" aria-label="Cor ${c}"></button>`).join('')}<label class="mapa-cor-livre"><input type="color" value="${h(e.cor || '#b3261e')}"></label></div>` : ''}
         <div class="ed-acoes"><button type="button" class="ed-excluir">Excluir</button><button type="button" class="ed-ok">Pronto</button></div>`;
       L.DomEvent.disableClickPropagation(div); L.DomEvent.disableScrollPropagation(div);
       const pos = onde || (e.pontos ? L.latLng(e.pontos[e.pontos.length - 1]) : L.latLng(e.lat, e.lng));
-      const pop = L.popup({ className: 'mapa-popup', closeButton: true, autoPanPadding: [24, 24], offset: [0, temNome ? -30 : (e.tipo === 'comentario' ? -28 : -6)], minWidth: 220 })
+      const pop = L.popup({ className: 'mapa-popup' + (e.tipo === 'comentario' ? ' popup-coment' : ''), closeButton: true, autoPanPadding: [24, 24], autoPanPaddingTopLeft: [24, 56],
+        offset: [0, temNome ? -30 : (e.tipo === 'comentario' ? -28 : -6)], minWidth: e.tipo === 'comentario' ? 304 : 220, maxWidth: 340 })
         .setLatLng(pos).setContent(div).openOn(map);
       const aplicar = () => {
         const n = div.querySelector('.ed-nome'); if (n) e.nome = n.value.trim();
@@ -306,7 +307,6 @@
         desenhar(e); salvar();
       };
       div.addEventListener('input', aplicar);
-      if (e.tipo === 'comentario') div.querySelector('.ed-coment').style.minWidth = '240px';
       div.querySelectorAll('[data-cor]').forEach(b => b.onclick = () => {
         e.cor = b.dataset.cor; div.querySelectorAll('[data-cor]').forEach(x => x.classList.toggle('ativa', x === b)); aplicar();
       });
@@ -328,7 +328,7 @@
         <div class="coment-texto">${e.texto ? h(e.texto) : '<span class="vazio">Sem texto. Toque em Editar para escrever.</span>'}</div>
         <div class="ed-acoes"><button type="button" class="ed-ok sec ed-editar">Editar</button><button type="button" class="ed-ok">Fechar</button></div>`;
       L.DomEvent.disableClickPropagation(div); L.DomEvent.disableScrollPropagation(div);
-      const pop = L.popup({ className: 'mapa-popup', closeButton: true, autoPanPadding: [24, 24], offset: [6, -28], minWidth: 220, maxWidth: 340 })
+      const pop = L.popup({ className: 'mapa-popup popup-coment', closeButton: true, autoPanPadding: [24, 24], autoPanPaddingTopLeft: [24, 56], offset: [6, -28], minWidth: 240, maxWidth: 320 })
         .setLatLng([e.lat, e.lng]).setContent(div).openOn(map);
       cont0.classList.add('lendo-coment');   // a dica do mouse some enquanto o cartão está aberto
       pop.on('remove', () => { cont0.classList.remove('lendo-coment'); if (estado.selecionado === e.id && !editandoComent) selecionar(null); });
