@@ -34,6 +34,18 @@
       <path d="M22 18l4 6-3-1-3 3-2-2z" fill="#fbf6ea" stroke="#4a3017" stroke-width="1.4" stroke-linejoin="round"/>
       <path d="M42 4c-2 12-8 22-6 44M29 27c-3 7-5 13-4 21" stroke="#6e4b27" stroke-width="1.8" fill="none" stroke-linecap="round"/>
       <path d="M1 49h70" stroke="#4a3017" stroke-width="3" stroke-linecap="round"/></svg>`,
+    floresta: `<svg viewBox="0 0 72 54" class="svg-floresta">
+      <path d="M14 52V40" stroke="#4a3017" stroke-width="3" stroke-linecap="round"/>
+      <path d="M14 8 4 26h5L2 40h24l-7-14h5z" fill="#4f7a3a" stroke="#2c3f1c" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M58 52V40" stroke="#4a3017" stroke-width="3" stroke-linecap="round"/>
+      <path d="M58 10 48 27h5l-7 13h24l-7-13h5z" fill="#4f7a3a" stroke="#2c3f1c" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M36 50V38" stroke="#4a3017" stroke-width="3.4" stroke-linecap="round"/>
+      <path d="M36 2 24 22h6l-9 16h30l-9-16h6z" fill="#3d6a2c" stroke="#2c3f1c" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M33 13l3-4 3 4M30 25l6-6 6 6" fill="none" stroke="#7fa35a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M1 52h70" stroke="#4a3017" stroke-width="3" stroke-linecap="round"/></svg>`,
+    comentario: (cor) => `<svg viewBox="0 0 40 38" class="svg-coment">
+      <path d="M8 3h24a5 5 0 0 1 5 5v14a5 5 0 0 1-5 5H19l-8 8v-8H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5z" fill="${cor}" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M11 11h18M11 15.5h18M11 20h11" stroke="${cor === '#ffffff' || cor === '#f2c14e' ? '#2a1c10' : '#fff'}" stroke-width="2.2" stroke-linecap="round"/></svg>`,
     x: (cor) => `<svg viewBox="0 0 40 40" class="svg-x"><path d="M8 8l24 24M32 8 8 32" stroke="#fff" stroke-width="11" stroke-linecap="round"/><path d="M8 8l24 24M32 8 8 32" stroke="${cor}" stroke-width="6.5" stroke-linecap="round"/></svg>`
   };
   const DICA_SELECAO = 'Toque num elemento para editar, mudar a cor ou apagar. Arraste o elemento para mudá-lo de lugar, ou arraste o mapa para movê-lo.';
@@ -45,6 +57,8 @@
     { id: 'cidade', nome: 'Cidade fortificada', dica: 'Toque no mapa para colocar a cidade.', ico: '<svg viewBox="0 0 24 24"><path d="M3 21V10h3V7h3v3h2V5h2v5h2V7h3v3h3v11z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/></svg>' },
     { id: 'monte', nome: 'Monte', dica: 'Toque no mapa para colocar o monte.', ico: '<svg viewBox="0 0 24 24"><path d="M2 20 9 9l3 4 4-8 6 15z"/><path d="M14.2 8.6 16 10l1.4-1"/></svg>' },
     { id: 'tenda', nome: 'Acampamento', dica: 'Toque no mapa para colocar a tenda.', ico: '<svg viewBox="0 0 24 24"><path d="M2 20 12 4l10 16z"/><path d="M12 4l3 16M9.5 20 12 13l2.5 7"/></svg>' },
+    { id: 'floresta', nome: 'Floresta', dica: 'Toque no mapa para colocar a floresta.', ico: '<svg viewBox="0 0 24 24"><path d="M8 3 3 12h3l-3 5h10l-3-5h3z"/><path d="M8 17v4M17 6l-4 7h2.5L13 17h8l-2.5-4H21z"/><path d="M17 17v4"/></svg>' },
+    { id: 'comentario', nome: 'Comentário', dica: 'Toque no mapa onde o comentário deve ficar. No mapa aparece só o balão; o texto surge ao passar o mouse ou ao tocar nele.', ico: '<svg viewBox="0 0 24 24"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M7.5 8.5h9M7.5 12h6"/></svg>' },
     { id: 'seta', nome: 'Seta', dica: 'Toque no ponto de partida e depois no ponto para onde a seta aponta.', ico: '<svg viewBox="0 0 24 24"><path d="M4 20 19 5M10 5h9v9"/></svg>' },
     { id: 'seta-tracejada', nome: 'Seta pontilhada', dica: 'Toque no ponto de partida e depois no destino.', ico: '<svg viewBox="0 0 24 24"><path d="M4 20l2-2m3-3 2-2m3-3 2-2" /><path d="M11 5h8v8"/></svg>' },
     { id: 'pincel', nome: 'Pincel', dica: 'Pinte por cima do mapa para destacar uma região. O traço é largo e transparente. Toque nele depois para mudar a cor ou a espessura.', ico: '<svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-8.2 8.2-5-5z"/><path d="M6.3 12.7 4 20l7.3-2.3"/><path d="M17 2l5 5"/></svg>' },
@@ -54,6 +68,8 @@
   const PINCEL = { p: 14, m: 26, g: 44 };
   const PINCEL_OPAC = 0.38;
   const desenhoLivre = (f) => f === 'linha' || f === 'pincel';
+  const passaMouse = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
+  const COM_NOME = ['local', 'cidade', 'tenda', 'monte', 'floresta'];
 
   function montar(el, opcoes) {
     if (!window.L) {
@@ -202,6 +218,7 @@
         L.DomEvent.stop(ev);
         if (Date.now() - arrastouEm < 350) return;   // fim de um arraste, não um toque
         if (estado.ferramenta && estado.ferramenta !== 'selecao') aoClicarMapa(ev.latlng);
+        else if (e.tipo === 'comentario') { layer.closeTooltip && layer.closeTooltip(); selecionar(e.id); lerComentario(e); }
         else { selecionar(e.id); editar(e, ev.latlng); }
       }); return layer; };
       const arrastavel = (m) => {
@@ -213,6 +230,13 @@
       if (e.tipo === 'cidade') ls.push(arrastavel(clicavel(L.marker([e.lat, e.lng], { draggable: true, icon: iconeRotulado(SVG.cidade, e.nome, 'mk-cidade', 56, 46, 40) }))));
       if (e.tipo === 'monte') ls.push(arrastavel(clicavel(L.marker([e.lat, e.lng], { draggable: true, icon: iconeRotulado(SVG.monte, e.nome, 'mk-monte', 62, 44, 42) }))));
       if (e.tipo === 'tenda') ls.push(arrastavel(clicavel(L.marker([e.lat, e.lng], { draggable: true, icon: iconeRotulado(SVG.tenda, e.nome, 'mk-tenda', 50, 38, 34) }))));
+      if (e.tipo === 'floresta') ls.push(arrastavel(clicavel(L.marker([e.lat, e.lng], { draggable: true, icon: iconeRotulado(SVG.floresta, e.nome, 'mk-floresta', 60, 45, 43) }))));
+      if (e.tipo === 'comentario') {
+        const m = arrastavel(clicavel(L.marker([e.lat, e.lng], { draggable: true, icon: L.divIcon({ className: 'mk mk-coment', html: SVG.comentario(e.cor || '#1f5fa8'), iconSize: [34, 32], iconAnchor: [10, 31] }) })));
+        // computador: o texto aparece ao passar o mouse (no celular, o toque abre o cartão)
+        if (passaMouse) m.bindTooltip(`<div class="coment-dica-txt">${e.texto ? h(e.texto) : '<i>Sem texto</i>'}</div>`, { direction: 'top', offset: [6, -30], className: 'coment-dica', opacity: 1 });
+        ls.push(m);
+      }
       if (e.tipo === 'x') ls.push(arrastavel(clicavel(L.marker([e.lat, e.lng], { draggable: true, pane: 'panelX', icon: L.divIcon({ className: 'mk mk-x', html: SVG.x(e.cor || '#b3261e'), iconSize: [40, 40], iconAnchor: [20, 20] }) }))));
       if (e.tipo === 'texto') {
         ls.push(arrastavel(clicavel(L.marker([e.lat, e.lng], { draggable: true, icon: L.divIcon({
@@ -258,28 +282,31 @@
 
     // ------------------------------------------------------------ editor (popup)
     function editar(e, onde) {
-      const temNome = ['local', 'cidade', 'tenda', 'monte'].includes(e.tipo);
-      const temCor = ['texto', 'x', 'seta', 'seta-tracejada', 'linha', 'pincel'].includes(e.tipo);
+      const temNome = COM_NOME.includes(e.tipo);
+      const temCor = ['texto', 'x', 'seta', 'seta-tracejada', 'linha', 'pincel', 'comentario'].includes(e.tipo);
       const titulo = (FERRAMENTAS.find(f => f.id === e.tipo) || {}).nome;
       const div = L.DomUtil.create('div', 'mapa-editor');
       div.innerHTML = `
         <p class="mapa-editor-titulo">${h(titulo)}</p>
-        ${temNome ? `<label>Nome<input class="ed-nome" value="${h(e.nome || '')}" placeholder="${e.tipo === 'monte' ? 'Ex.: Monte Moriá' : 'Ex.: Ur dos Caldeus'}" maxlength="60"></label>` : ''}
+        ${temNome ? `<label>Nome<input class="ed-nome" value="${h(e.nome || '')}" placeholder="${{ monte: 'Ex.: Monte Moriá', floresta: 'Ex.: Floresta do Líbano' }[e.tipo] || 'Ex.: Ur dos Caldeus'}" maxlength="60"></label>` : ''}
         ${e.tipo === 'texto' ? `<label>Texto<textarea class="ed-texto" rows="2" maxlength="140">${h(e.texto || '')}</textarea></label>
           <div class="ed-tams" role="group" aria-label="Tamanho">${['p', 'm', 'g'].map(t => `<button type="button" data-tam="${t}" class="${(e.tam || 'm') === t ? 'ativo' : ''}">${{ p: 'Pequeno', m: 'Médio', g: 'Grande' }[t]}</button>`).join('')}</div>` : ''}
+        ${e.tipo === 'comentario' ? `<label>Comentário<textarea class="ed-coment" rows="5" maxlength="2000" placeholder="Escreva o comentário…">${h(e.texto || '')}</textarea></label>` : ''}
         ${e.tipo === 'pincel' ? `<div class="ed-tams" role="group" aria-label="Espessura">${['p', 'm', 'g'].map(t => `<button type="button" data-tam="${t}" class="${(e.tam || 'm') === t ? 'ativo' : ''}">${{ p: 'Fino', m: 'Médio', g: 'Largo' }[t]}</button>`).join('')}</div>` : ''}
         ${temCor ? `<div class="ed-cores">${CORES.map(c => `<button type="button" data-cor="${c}" style="--c:${c}" class="${(e.cor || '') === c ? 'ativa' : ''}" aria-label="Cor ${c}"></button>`).join('')}<label class="mapa-cor-livre"><input type="color" value="${h(e.cor || '#b3261e')}"></label></div>` : ''}
         <div class="ed-acoes"><button type="button" class="ed-excluir">Excluir</button><button type="button" class="ed-ok">Pronto</button></div>`;
       L.DomEvent.disableClickPropagation(div); L.DomEvent.disableScrollPropagation(div);
       const pos = onde || (e.pontos ? L.latLng(e.pontos[e.pontos.length - 1]) : L.latLng(e.lat, e.lng));
-      const pop = L.popup({ className: 'mapa-popup', closeButton: true, autoPanPadding: [24, 24], offset: [0, temNome ? -30 : -6], minWidth: 220 })
+      const pop = L.popup({ className: 'mapa-popup', closeButton: true, autoPanPadding: [24, 24], offset: [0, temNome ? -30 : (e.tipo === 'comentario' ? -28 : -6)], minWidth: 220 })
         .setLatLng(pos).setContent(div).openOn(map);
       const aplicar = () => {
         const n = div.querySelector('.ed-nome'); if (n) e.nome = n.value.trim();
         const t = div.querySelector('.ed-texto'); if (t) e.texto = t.value.trim() || 'Texto';
+        const c = div.querySelector('.ed-coment'); if (c) e.texto = c.value.trim();
         desenhar(e); salvar();
       };
       div.addEventListener('input', aplicar);
+      if (e.tipo === 'comentario') div.querySelector('.ed-coment').style.minWidth = '240px';
       div.querySelectorAll('[data-cor]').forEach(b => b.onclick = () => {
         e.cor = b.dataset.cor; div.querySelectorAll('[data-cor]').forEach(x => x.classList.toggle('ativa', x === b)); aplicar();
       });
@@ -291,7 +318,23 @@
       pop.on('remove', () => { if (estado.selecionado === e.id) selecionar(null); });
       div.querySelector('.ed-ok').onclick = () => map.closePopup(pop);
       div.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && ev.target.tagName === 'INPUT') { ev.preventDefault(); map.closePopup(pop); } });
-      const foco = div.querySelector('.ed-nome, .ed-texto'); if (foco) setTimeout(() => { foco.focus(); foco.select(); }, 60);
+      const foco = div.querySelector('.ed-nome, .ed-texto, .ed-coment'); if (foco) setTimeout(() => { foco.focus(); foco.select(); }, 60);
+    }
+    // Comentário: tocar no balão mostra o texto; dali dá para editar ou apagar
+    const cont0 = map.getContainer();
+    function lerComentario(e) {
+      const div = L.DomUtil.create('div', 'mapa-editor coment-leitura');
+      div.innerHTML = `<p class="mapa-editor-titulo">Comentário</p>
+        <div class="coment-texto">${e.texto ? h(e.texto) : '<span class="vazio">Sem texto. Toque em Editar para escrever.</span>'}</div>
+        <div class="ed-acoes"><button type="button" class="ed-ok sec ed-editar">Editar</button><button type="button" class="ed-ok">Fechar</button></div>`;
+      L.DomEvent.disableClickPropagation(div); L.DomEvent.disableScrollPropagation(div);
+      const pop = L.popup({ className: 'mapa-popup', closeButton: true, autoPanPadding: [24, 24], offset: [6, -28], minWidth: 220, maxWidth: 340 })
+        .setLatLng([e.lat, e.lng]).setContent(div).openOn(map);
+      cont0.classList.add('lendo-coment');   // a dica do mouse some enquanto o cartão está aberto
+      pop.on('remove', () => { cont0.classList.remove('lendo-coment'); if (estado.selecionado === e.id && !editandoComent) selecionar(null); });
+      let editandoComent = false;
+      div.querySelector('.ed-editar').onclick = () => { editandoComent = true; map.closePopup(pop); editar(e); };
+      div.querySelector('.ed-ok:not(.ed-editar)').onclick = () => map.closePopup(pop);
     }
 
     // ------------------------------------------------------------ ferramentas
@@ -500,7 +543,8 @@
       if (f === 'selecao') { selecionar(null); return; }
       if (!f || desenhoLivre(f)) return;
       const { lat, lng } = ll;
-      if (['local', 'cidade', 'tenda', 'monte'].includes(f)) { const e = novo({ id: uid(), tipo: f, lat, lng, nome: '' }); escolher(null); selecionar(e.id); editar(e); }
+      if (COM_NOME.includes(f)) { const e = novo({ id: uid(), tipo: f, lat, lng, nome: '' }); escolher(null); selecionar(e.id); editar(e); }
+      else if (f === 'comentario') { const e = novo({ id: uid(), tipo: 'comentario', lat, lng, texto: '', cor: estado.cor === '#ffffff' ? '#1f5fa8' : estado.cor }); escolher(null); selecionar(e.id); editar(e); }
       else if (f === 'texto') { const e = novo({ id: uid(), tipo: 'texto', lat, lng, texto: 'Texto', cor: estado.cor === '#2a1c10' ? '#ffffff' : estado.cor, tam: 'm' }); escolher(null); selecionar(e.id); editar(e); }
       else if (f === 'x') { novo({ id: uid(), tipo: 'x', lat, lng, cor: estado.cor }); }
       else if (f === 'seta' || f === 'seta-tracejada') {
