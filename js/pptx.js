@@ -68,7 +68,7 @@
         topo.th = altura(t, topo.pt, W, s.verso.idioma ? ORIG : TEXTO) + 0.05;
         topo.h = topo.th + 0.75;
       }
-      const y = topo.h + 0.7, hc = 6.7 - y;
+      const y = topo.h + 0.7, hc = (p ? 6.85 : 7.1) - y;
       const add = (x) => paginas.push({ s, topo, y, hc, ...x });
       if (s.texto) {
         const fonte = limpo(s.fonte), ptF = (pt) => Math.max(11, Math.round(pt * 0.6));
@@ -87,22 +87,12 @@
       } else add({});
     }
 
-    // 2) seções de cada versículo, para o indicador no pé do slide
-    const indices = new Map();
-    paginas.forEach((pg, i) => {
-      const { s } = pg;
-      if (!indices.has(s.verso)) indices.set(s.verso, []);
-      const l = indices.get(s.verso), u = l[l.length - 1];
-      if (u && u.sec === s.sec && u.palavra === s.palavra) u.fim = i;
-      else l.push({ sec: s.sec, palavra: s.palavra, ini: i, fim: i, nome: (s.palavra ? (s.palavra.pt || s.palavra.orig) + ': ' : '') + secoes[s.sec].nome });
-    });
-
-    // 3) desenho
+    // 2) desenho
     const pp = new window.PptxGenJS();
     pp.defineLayout({ name: 'EXEGESE', width: L, height: A }); pp.layout = 'EXEGESE';
     pp.title = titulo; pp.theme = { headFontFace: TEXTO, bodyFontFace: TEXTO };
     const nomes = new Map();
-    [...indices.keys()].forEach((v, k) => { const t = `${k + 1}. ${v.ref}`; nomes.set(v, t); pp.addSection({ title: t }); });
+    [...new Set(slides.map(x => x.verso))].forEach((v, k) => { const t = `${k + 1}. ${v.ref}`; nomes.set(v, t); pp.addSection({ title: t }); });
     for (let i = 0; i < paginas.length; i++) {
       const pg = paginas[i], { s, topo, y, hc } = pg, c = secoes[s.sec], cor = hex(c.cor), so = s.sec === 'referencias';
       const sl = pp.addSlide({ sectionTitle: nomes.get(s.verso) });
@@ -154,23 +144,8 @@
         if (leg) sl.addText(leg, { x: M, y: y + hf + 0.05, w: W, h: 0.42, align: 'center', valign: 'middle', margin: 0, fontFace: TEXTO, fontSize: 16, color: '24180D' });
       }
 
-      // indicador de seções: cada etiqueta leva ao slide (no modo de apresentação do PowerPoint)
-      const lista = indices.get(s.verso), at = lista.findIndex(x => i >= x.ini && i <= x.fim);
-      const wr = p ? largura(s.verso.ref, 12, TEXTO, 'bold') + 0.35 : 0, x0 = M + wr, disp = L - M - x0;
-      if (p) sl.addText(s.verso.ref, { x: M, y: 6.92, w: wr, h: 0.32, valign: 'middle', margin: 0, fontFace: TEXTO, bold: true, fontSize: 12, color: so ? 'FFFFFF' : '57422E' });
-      const w = lista.map(x => Math.min(4, largura(limpo(x.nome), 11, UI) * 1.12 + 0.35));
-      let a = at, b = at, soma = w[at];
-      for (let mudou = true; mudou;) {   // mostra o máximo de vizinhas que cabe
-        mudou = false;
-        if (b + 1 < lista.length && soma + w[b + 1] + 0.1 <= disp) { soma += w[++b] + 0.1; mudou = true; }
-        if (a > 0 && soma + w[a - 1] + 0.1 <= disp) { soma += w[--a] + 0.1; mudou = true; }
-      }
-      for (let k = a, x = x0; k <= b; x += w[k++] + 0.1) {
-        const on = k === at, cs = hex(secoes[lista[k].sec].cor);
-        sl.addText(limpo(lista[k].nome), { shape: 'roundRect', rectRadius: 0.16, x, y: 6.92, w: w[k], h: 0.32, align: 'center', valign: 'middle', margin: 0, wrap: false, fontFace: UI, fontSize: 11, bold: on,
-          color: on !== so ? 'FFFFFF' : cs, fill: { color: on !== so ? cs : 'FFFFFF' }, line: { color: so ? 'FFFFFF' : cs, width: 1 } });
-        if (!on) sl.addShape('rect', { x, y: 6.92, w: w[k], h: 0.32, fill: { color: 'FFFFFF', transparency: 100 }, line: { color: 'FFFFFF', width: 0, transparency: 100 }, hyperlink: { slide: lista[k].ini + 1, tooltip: limpo(lista[k].nome) } });
-      }
+      // referência do versículo no pé (nos slides do versículo ela já está no topo)
+      if (p) sl.addText(s.verso.ref, { x: M, y: 6.98, w: W, h: 0.32, valign: 'middle', margin: 0, fontFace: TEXTO, bold: true, fontSize: 12, color: so ? 'FFFFFF' : '57422E' });
     }
     return { blob: await pp.write({ outputType: 'blob' }), falhas };
   };

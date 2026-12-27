@@ -188,7 +188,7 @@
         if (Date.now() <= ignorarAte) return;
         const aberto = estado.aberto;
         estado.alterado = true; faixaAberto(); marcar('Salvando no mapa…');
-        gravando = Promise.resolve(opcoes.mapas.atualizar(aberto.id, { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) }))
+        gravando = Promise.resolve(opcoes.mapas.atualizar(aberto.id, { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) }, aberto))
           .then(() => { if (estado.aberto === aberto) { estado.alterado = false; faixaAberto(); } marcar(`Salvo em “${aberto.nome}”`); setTimeout(() => marcar(''), 1400); })
           .catch(e => marcar('Não salvou: ' + (e && e.message || 'erro')));
         return;
@@ -199,7 +199,8 @@
         .then(() => { marcar('Salvo'); setTimeout(() => marcar(''), 1400); })
         .catch(e => marcar('Não salvou: ' + (e && e.message || 'erro')));
     }
-    const salvar = () => { if (leitura) return; clearTimeout(timer); timer = setTimeout(salvarJa, 600); };
+    let fechado = false;   // desmontar o mapa também dispara eventos de movimento
+    const salvar = () => { if (leitura || fechado) return; clearTimeout(timer); timer = setTimeout(salvarJa, 600); };
     map.on('moveend zoomend', salvar);
     map.on('baselayerchange', (ev) => { const k = chaveBase(ev.layer); if (k !== estado.base) { estado.base = k; salvar(); } });
 
@@ -407,6 +408,7 @@
     const $aberto = el.querySelector('.mapa-aberto'), $dlg = el.querySelector('.mapa-dialogo');
     estado.aberto = null; estado.alterado = false;
     let copiaVerso = null;
+    const vinculo = () => (opcoes.mapas && opcoes.mapas.vinculo && opcoes.mapas.vinculo()) || null;   // o mapa com nome deste versículo
     function faixaAberto() {
       $aberto.hidden = !estado.aberto;
       casca.classList.toggle('com-salvo', !!estado.aberto);
@@ -435,19 +437,20 @@
     $dlg.addEventListener('click', (ev) => { if (ev.target === $dlg) fecharDialogo(); });
     L.DomEvent.disableClickPropagation($dlg); L.DomEvent.disableScrollPropagation($dlg);
     const semMapas = () => { marcar('Os mapas salvos precisam da conta conectada.'); setTimeout(() => marcar(''), 2500); };
-    const registro = (nome) => ({ nome, vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })), ...(estado.aberto ? {} : (opcoes.ref || {})) });
+    const registro = (nome) => ({ nome, vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })), ...(estado.aberto || vinculo() ? {} : (opcoes.ref || {})) });
 
     function dialogoSalvar() {
       if (!opcoes.mapas) return semMapas();
       escolher(null); map.closePopup();
-      const nome0 = estado.aberto ? estado.aberto.nome : (opcoes.refTexto ? 'Mapa de ' + opcoes.refTexto : '');
-      dialogo(`<p class="md-titulo">${estado.aberto ? 'Salvar como novo mapa' : 'Salvar mapa'}</p>
-        <p class="md-dica">${estado.aberto ? `As alterações já vão sendo salvas em “${h(estado.aberto.nome)}”. Aqui você cria uma cópia com outro nome.`
+      const ja = estado.aberto || vinculo();   // já tem nome: as alterações vão para ele, e daqui só sai uma cópia
+      const nome0 = ja ? ja.nome + ' (cópia)' : (opcoes.refTexto ? 'Mapa de ' + opcoes.refTexto : '');
+      dialogo(`<p class="md-titulo">${ja ? 'Criar uma cópia' : 'Salvar mapa'}</p>
+        <p class="md-dica">${ja ? `As alterações já vão sendo salvas em “${h(ja.nome)}”. Aqui você cria uma cópia com outro nome.`
           : 'O mapa fica guardado como está agora: posição, zoom, tipo de mapa e desenhos. Depois disso, cada alteração é salva nele automaticamente.'}</p>
         <label class="md-campo">Nome do mapa<input class="md-nome" maxlength="80" value="${h(nome0)}" placeholder="Ex.: Viagem de Abraão"></label>
         <div class="mapa-confirma-acoes">
           <button type="button" class="ed-ok sec" data-md="cancelar">Cancelar</button>
-          <button type="button" class="ed-ok" data-md="novo">${estado.aberto ? 'Criar cópia' : 'Salvar'}</button>
+          <button type="button" class="ed-ok" data-md="novo">${ja ? 'Criar cópia' : 'Salvar'}</button>
         </div>`, (cart) => {
         const inp = cart.querySelector('.md-nome');
         inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') cart.querySelector('[data-md="novo"]').click(); });
@@ -460,9 +463,9 @@
           try {
             if (timer) { clearTimeout(timer); salvarJa(); }   // não perde a última alteração
             const novo = await opcoes.mapas.criar(registro(nome));
-            if (!estado.aberto) copiaVerso = { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) };
-            estado.aberto = { ...(novo || {}), nome: (novo && novo.nome) || nome }; estado.alterado = false; faixaAberto();
-            fecharDialogo(); marcar(`Mapa “${nome}” salvo`); setTimeout(() => marcar(''), 1800);
+            // no mapa do versículo, continua nele: o mapa com nome é o mesmo e recebe as próximas alterações
+            if (estado.aberto) { estado.aberto = { ...(novo || {}), nome: (novo && novo.nome) || nome }; estado.alterado = false; faixaAberto(); }
+            fecharDialogo(); marcar(ja ? `Cópia “${nome}” criada` : `Mapa “${nome}” salvo`); setTimeout(() => marcar(''), 1800);
           } catch (e) { b.disabled = false; marcar('Não salvou: ' + (e && e.message || 'erro')); }
         };
       });
@@ -527,6 +530,11 @@
       });
     }
     function abrirSalvo(m) {
+      const v = vinculo();
+      if (v && v.id === m.id) {   // é o próprio mapa do versículo
+        if (estado.aberto) fecharSalvo();
+        marcar(`“${m.nome}” é o mapa deste versículo`); setTimeout(() => marcar(''), 2200); return;
+      }
       if (timer) { clearTimeout(timer); salvarJa(); }   // grava a última alteração antes de trocar de mapa
       if (!estado.aberto) {
         copiaVerso = { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) };
@@ -807,7 +815,7 @@
     // o mapa acompanha o tamanho da área (painel mais alto, tela cheia, girar o celular)
     const ro = window.ResizeObserver ? new ResizeObserver(() => map.invalidateSize({ pan: false })) : null;
     if (ro) ro.observe($mapa);
-    setTimeout(() => map.invalidateSize(), 50);
+    const tAjuste = setTimeout(() => map.invalidateSize(), 50);
     if (window.gsap && !reduzir) gsap.from(el.querySelectorAll('.mapa-ferr'), { autoAlpha: 0, y: 6, duration: 0.3, stagger: 0.025, ease: 'power3.out', clearProps: 'all' });
 
     // tela pequena: se algum desenho ficou fora do recorte salvo, afasta até todos aparecerem
@@ -831,8 +839,9 @@
       },
       gravar() { if (timer) { clearTimeout(timer); salvarJa(); } return gravando; },
       destruir() {
-        if (timer && !estado.aberto) { clearTimeout(timer); salvarJa(); }
+        if (timer) { clearTimeout(timer); salvarJa(); }
         document.removeEventListener('keydown', aoTecla);
+        fechado = true; clearTimeout(tAjuste); map.stop();
         if (ro) ro.disconnect();
         window.removeEventListener('pointermove', aoMoverSelecao);
         window.removeEventListener('pointerup', aoSubirSelecao);

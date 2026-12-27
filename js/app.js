@@ -106,7 +106,7 @@
     livros: {},           // dados carregados (gn.json)
     traducoes: [], obras: [],
     celulas: new Map(),   // 'coluna|linha' -> linha
-    citacoes: [], blocos: [], mapa: null, fotos: [],
+    citacoes: [], blocos: [], mapa: null, mapaNome: null, outrosMapas: [], fotos: [],
     pref: { tituloTexto: 'Texto Bíblico', recolhidas: [] },
     aba: store.get('aba') || 'ep',
     mostrarOriginais: store.get('originais') !== '0'
@@ -179,13 +179,30 @@
     return S.livros[arquivo];
   }
 
+  // Cada versículo tem um mapa só. O mapa salvo com nome a partir do versículo é esse mesmo mapa: vista.salvo guarda o elo.
+  // Nos registros antigos, sem o elo, vale o salvo mais recente; se os dois diferem, fica o do versículo,
+  // a não ser que ele seja só uma versão anterior do salvo (todos os seus desenhos já estão lá).
+  function mapaDoVerso(linha, salvos) {
+    const ordem = salvos.slice().sort((a, b) => String(b.atualizado_em || b.criado_em || '').localeCompare(String(a.atualizado_em || a.criado_em || '')));
+    const elo = linha && linha.vista && linha.vista.salvo, ligado = elo && ordem.find(m => m.id === elo);
+    const nome = ligado || ordem[0] || null;
+    let mapa = linha;
+    if (nome && !ligado) {
+      const ids = new Set((nome.elementos || []).map(e => e.id));
+      if (((linha && linha.elementos) || []).every(e => ids.has(e.id))) mapa = { ...(linha || {}), vista: nome.vista, elementos: nome.elementos || [] };
+    }
+    return { mapa, mapaNome: nome, outrosMapas: ordem.filter(m => m !== nome).reverse() };
+  }
   async function lerVersiculo(livro, cap, ver) {
     const f = { livro, capitulo: cap, versiculo: ver };
     const [cel, cit, blo] = await Promise.all([
       D.listar('celulas', f, null), D.listar('citacoes', f), D.listar('blocos', f, 'ordem')
     ]);
-    const r = { celulas: new Map(cel.map(c => [c.coluna + '|' + c.linha, c])), citacoes: cit, blocos: blo, mapa: null, fotos: [] };
-    try { const m = await D.listar('mapas', f, null); r.mapa = m[0] || null; } catch (e) { /* sem mapa */ }
+    const r = { celulas: new Map(cel.map(c => [c.coluna + '|' + c.linha, c])), citacoes: cit, blocos: blo, mapa: null, mapaNome: null, outrosMapas: [], fotos: [] };
+    let linhaMapa = null, salvos = [];
+    try { linhaMapa = (await D.listar('mapas', f, null))[0] || null; } catch (e) { /* sem mapa */ }
+    try { salvos = await D.listar('mapas_salvos', f, null); } catch (e) { /* tabela ausente */ }
+    Object.assign(r, mapaDoVerso(linhaMapa, salvos));
     try { r.fotos = await D.listar('fotos', f, 'ordem'); } catch (e) { /* sem fotos */ }
     return r;
   }
@@ -1313,19 +1330,52 @@
   function montarMapa() {
     const el = document.getElementById('mapa-wrap');
     if (!el || !window.MapaExegese) return;
-    const ref = refAtual();
+    const ref = refAtual(), v0 = ctx.v, agora = () => new Date().toISOString();
+    let vinculo = S.mapaNome, atual = S.mapa;
+    // a gravação pode terminar depois que outro versículo já está na tela
+    const naTela = () => { if (ctx && ctx.v === v0) { S.mapa = atual; S.mapaNome = vinculo; } };
+    async function gravarVerso(vista, elementos) {
+      atual = { ...(atual || {}), vista: { ...vista, salvo: vinculo ? vinculo.id : null }, elementos };
+      naTela();
+      await D.gravar('mapas', { ...ref, vista: atual.vista, elementos }, ['livro', 'capitulo', 'versiculo']);
+    }
+    // mapa com nome de OUTRO versículo, editado daqui: o mapa daquele versículo acompanha
+    async function levarAoVerso(m, r) {
+      const f = { livro: m.livro, capitulo: m.capitulo, versiculo: m.versiculo };
+      const [linhas, salvos] = await Promise.all([D.listar('mapas', f, null), D.listar('mapas_salvos', f, null)]);
+      const dele = mapaDoVerso(linhas[0], salvos).mapaNome;
+      if (dele && dele.id === m.id) await D.gravar('mapas', { ...f, vista: { ...r.vista, salvo: m.id }, elementos: r.elementos }, ['livro', 'capitulo', 'versiculo']);
+    }
     mapaAtual = MapaExegese.montar(el, {
       vista: S.mapa && S.mapa.vista, elementos: (S.mapa && S.mapa.elementos) || [],
       ref, refTexto: `${ref.livro} ${ref.capitulo}:${ref.versiculo}`,
       mapas: {
+        // o mapa com nome deste versículo: é o mesmo mapa, e as alterações vão para os dois registros
+        vinculo: () => vinculo,
         listar: () => D.listar('mapas_salvos', {}, null),
-        criar: (r) => D.inserir('mapas_salvos', { ...r, atualizado_em: new Date().toISOString() }),
-        atualizar: (id, r) => D.alterar('mapas_salvos', id, { ...r, atualizado_em: new Date().toISOString() }),
-        apagar: (id) => D.apagar('mapas_salvos', id)
+        criar: async (r) => {
+          const novo = await D.inserir('mapas_salvos', { ...r, atualizado_em: agora() });
+          if (r.livro) { vinculo = { ...r, ...novo }; await gravarVerso(r.vista, r.elementos); }
+          return novo;
+        },
+        atualizar: async (id, r, m) => {
+          const x = await D.alterar('mapas_salvos', id, { ...r, atualizado_em: agora() });
+          if (vinculo && vinculo.id === id) { vinculo = { ...vinculo, ...r }; naTela(); }
+          else if (r.elementos && m && m.livro) await levarAoVerso(m, r);
+          return x;
+        },
+        apagar: async (id) => {
+          await D.apagar('mapas_salvos', id);
+          if (vinculo && vinculo.id === id) { vinculo = null; naTela(); }
+        }
       },
       nomeArquivo: `mapa-${ref.livro}-${ref.capitulo}-${ref.versiculo}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
       salvar: async ({ vista, elementos }) => {
-        S.mapa = await D.gravar('mapas', { ...ref, vista, elementos }, ['livro', 'capitulo', 'versiculo']);
+        await gravarVerso(vista, elementos);
+        if (vinculo) {
+          vinculo = { ...vinculo, vista, elementos }; naTela();
+          await D.alterar('mapas_salvos', vinculo.id, { vista, elementos, atualizado_em: agora() });
+        }
       }
     });
   }
@@ -1497,8 +1547,8 @@
   const semPonto = (t) => String(t || '').replace(/[\s,.;·:׃]+$/, '');
 
   // slides de um versículo já carregado em ctx e S (não espera nada: quem chama garante os dados)
-  function slidesDoVerso(salvos) {
-    const { v, cap, ver, livro, sigla } = ctx, slides = [], idioma = ehNT() ? 'grc' : 'he';
+  function slidesDoVerso() {
+    const { v, cap, ver, livro } = ctx, slides = [], idioma = ehNT() ? 'grc' : 'he';
     const verso = {
       ref: `${livro.nome} ${cap}${v.titulo ? ' (título)' : ':' + ver}`,
       texto: v.titulo && !v.pt ? linhas().map(r => r[0]).join(' ') : v.pt, idioma: v.titulo && !v.pt ? idioma : null
@@ -1524,35 +1574,29 @@
     const blocos = comTexto('contexto').sort((a, b) => (b.titulo_tipo === 'ano') - (a.titulo_tipo === 'ano'));
     if (blocos.length) slides.push({ verso, sec: 'contexto', blocos: blocos.map(b => ({ titulo: tituloBloco(b), texto: b.conteudo.trim() })) });
     citacoes('contexto');
-    // mapas: os salvos com nome neste versículo e o do próprio versículo, se tiver desenho.
-    // O do versículo não se repete quando é só uma versão anterior de um mapa salvo.
-    const meus = salvos.filter(m => m.livro === sigla && +m.capitulo === cap && +m.versiculo === ver)
-      .sort((a, b) => String(a.criado_em || '').localeCompare(String(b.criado_em || '')));
-    const elVerso = (S.mapa && S.mapa.elementos) || [];
-    const repetido = meus.some(m => { const ids = new Set((m.elementos || []).map(e => e.id)); return elVerso.every(e => ids.has(e.id)); });
+    // um mapa por versículo (o com nome é o mesmo mapa); outros salvos aqui com nome próprio vêm depois
     if (window.MapaExegese) {
       const mp = (m, obra) => slides.push({ verso, sec: 'mapa', obra, mapa: { vista: m.vista, elementos: (m.elementos || []).map(e => ({ ...e })) } });
-      if (elVerso.length && !repetido) mp(S.mapa, '');
-      meus.forEach(m => mp(m, m.nome));
+      if (S.mapa && (S.mapa.elementos || []).length) mp(S.mapa, S.mapaNome ? S.mapaNome.nome : '');
+      S.outrosMapas.filter(m => (m.elementos || []).length).forEach(m => mp(m, m.nome));
     }
     S.fotos.forEach(f => slides.push({ verso, sec: 'fotos', foto: { caminho: f.caminho, legenda: f.legenda || '' } }));
     comTexto('aplicacao').forEach(b => slides.push({ verso, sec: 'aplicacao', obra: b.titulo || '', texto: b.conteudo.trim() }));
     return slides;
   }
-  const mapasSalvos = async () => { try { return await D.listar('mapas_salvos', {}, null); } catch (e) { return []; } };
 
   // vários versículos, na ordem recebida: [{ livro, cap, ver }]
   async function slidesDaLista(lista, aviso) {
-    const salvos = await mapasSalvos(), slides = [], vazios = [];
+    const slides = [], vazios = [];
     for (let k = 0; k < lista.length; k++) {
       const { livro, cap, ver } = lista[k];
       aviso(`Preparando ${k + 1} de ${lista.length}…`);
       const dados = await carregarLivro(livro.arquivo), v = dados.versiculos[`${cap}:${ver}`];
       const lido = await lerVersiculo(livro.abrev, cap, ver);
       // usa as mesmas funções da tela do versículo, com os dados deste, e devolve os da tela em seguida
-      const ctx0 = ctx, S0 = { celulas: S.celulas, citacoes: S.citacoes, blocos: S.blocos, mapa: S.mapa, fotos: S.fotos };
+      const ctx0 = ctx, S0 = { celulas: S.celulas, citacoes: S.citacoes, blocos: S.blocos, mapa: S.mapa, mapaNome: S.mapaNome, outrosMapas: S.outrosMapas, fotos: S.fotos };
       let s;
-      try { ctx = { livro, dados, cap, ver, v, sigla: livro.abrev }; Object.assign(S, lido); s = slidesDoVerso(salvos); }
+      try { ctx = { livro, dados, cap, ver, v, sigla: livro.abrev }; Object.assign(S, lido); s = slidesDoVerso(); }
       finally { ctx = ctx0; Object.assign(S, S0); }
       if (s.length) slides.push(...s); else vazios.push(`${livro.abrev} ${cap}:${ver}`);
     }
@@ -1565,9 +1609,8 @@
     botao.disabled = true;
     try {
       if (mapaAtual && mapaAtual.gravar) await mapaAtual.gravar();   // alteração do mapa ainda não gravada
-      const salvos = await mapasSalvos();
       if (location.hash !== hash) return;   // mudou de versículo enquanto carregava
-      const slides = slidesDoVerso(salvos);
+      const slides = slidesDoVerso();
       if (!slides.length) return toast('Ainda não há nada seu para apresentar neste versículo.');
       abrirApresentacao(slides, botao);
     } catch (e) { toast('Não foi possível abrir a apresentação: ' + e.message, true); }
