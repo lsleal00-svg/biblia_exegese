@@ -1645,17 +1645,110 @@
     } catch (e) { toast(`Não foi possível gerar o ${programa}: ` + e.message, true); }
     finally { exportando = false; botao.disabled = false; }
   }
-  const exportarPptx = (slides, botao) => exportar(botao, 'PowerPoint', async () => {
+  // ---------------------------------------------- escolher o que entra no arquivo (tudo vem marcado)
+  // cada item = seção + nome da obra (ou do bloco de contexto); mapa, fotos e aplicação são um item só
+  const itemDe = (s, b) => `${s.sec}|${b ? 'bloco|' + b.titulo : s.sec === 'mapa' || s.sec === 'fotos' || s.sec === 'aplicacao' ? '' : s.obra || ''}`;
+  function filtrarSlides(slides, fora) {
+    const semRefs = fora.has('referencias|'), novas = new Map(), out = [];
+    const nova = (p) => { if (!novas.has(p)) novas.set(p, semRefs ? { ...p, refs: '' } : p); return novas.get(p); };
+    const feitas = new Set();
+    slides.forEach((s, i) => {
+      if (s.palavra) {
+        const p = nova(s.palavra);
+        if (s.sec !== 'referencias' && !fora.has(itemDe(s))) { out.push({ ...s, palavra: p }); feitas.add(p); }
+        // a palavra ficou sem comentários e dicionários, mas ainda tem as referências
+        const ultima = !slides[i + 1] || slides[i + 1].palavra !== s.palavra;
+        if (ultima && !feitas.has(p) && p.refs) out.push({ verso: s.verso, palavra: p, sec: 'referencias' });
+      } else if (s.blocos) {
+        const blocos = s.blocos.filter(b => !fora.has(itemDe(s, b)));
+        if (blocos.length) out.push({ ...s, blocos });
+      } else if (!fora.has(itemDe(s))) out.push(s);
+    });
+    return out;
+  }
+  let escolhendo = false;
+  function escolherConteudo(slides, programa) {
+    if (escolhendo) return Promise.resolve(null);
+    // seção -> itens, na ordem da apresentação
+    const secs = new Map(Object.keys(SECOES).map(k => [k, new Map()]));
+    const conta = (sec, chave, nome) => { const m = secs.get(sec), x = m.get(chave) || { nome, n: 0 }; x.n++; m.set(chave, x); };
+    const vistas = new Set();
+    slides.forEach(s => {
+      if (s.palavra && s.palavra.refs && !vistas.has(s.palavra)) { vistas.add(s.palavra); conta('referencias', 'referencias|', SECOES.referencias.nome); }
+      if (s.sec === 'referencias') return;
+      if (s.blocos) s.blocos.forEach(b => conta(s.sec, itemDe(s, b), b.titulo)); else conta(s.sec, itemDe(s), s.obra || SECOES[s.sec].nome);
+    });
+    const caixa = (attr, nome, cls = '') => `<label class="esc-item ${cls}"><input type="checkbox" checked ${attr}><span>${nome}</span></label>`;
+    const bloco = (sec) => {
+      const itens = [...secs.get(sec)]; if (!itens.length) return '';
+      const unico = ['referencias', 'mapa', 'fotos', 'aplicacao'].includes(sec);
+      const cab = caixa(unico ? `data-item="${h(itens[0][0])}"` : `data-secao="${sec}"`, h(SECOES[sec].nome), 'esc-secao');
+      return `<div class="esc-grupo" style="--s:${SECOES[sec].cor}">${cab}${unico ? '' : itens.map(([k, x]) => caixa(`data-item="${h(k)}"`, `${h(x.nome)}${x.n > 1 ? ` <small>(${x.n})</small>` : ''}`)).join('')}</div>`;
+    };
+    const palavras = ['referencias', 'comentario', 'dicionario'].map(bloco).join('');
+    const gerais = ['ep', 'teoricos', 'contexto', 'mapa', 'fotos', 'aplicacao'].map(bloco).join('');
+    return new Promise(res => {
+      escolhendo = true;
+      const antes = document.activeElement, el = document.createElement('div');
+      el.className = 'modal-fundo esc-fundo';
+      el.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="O que entra no ${h(programa)}">
+        <div class="modal-cab"><h2>O que entra no ${h(programa)}</h2><button class="icone" data-esc="nao" aria-label="Fechar">${I.x}</button></div>
+        <div class="modal-corpo"><p class="dica">Desmarque o que não deve aparecer. Vale só para este arquivo.</p>
+          ${palavras ? `<h3 class="sub">Palavras</h3>${palavras}` : ''}${gerais ? `<h3 class="sub">Informações gerais</h3>${gerais}` : ''}</div>
+        <div class="modal-rodape"><button class="btn sec" data-esc="nao">Cancelar</button><button class="btn" data-esc="sim">Gerar ${h(programa)}</button></div></div>`;
+      // dentro da apresentação, para aparecer também em tela cheia
+      const base = document.querySelector('.ap, .vis') || document.body, irmaos = [...base.children].filter(x => !x.inert);
+      irmaos.forEach(x => { x.inert = true; });
+      base.appendChild(el);
+      const itens = [...el.querySelectorAll('[data-item]')], ok = el.querySelector('[data-esc="sim"]');
+      const fim = (r) => {
+        if (!escolhendo) return;
+        escolhendo = false;
+        window.removeEventListener('keydown', tecla, true); window.removeEventListener('popstate', voltar);
+        irmaos.forEach(x => { x.inert = false; }); el.remove();
+        if (antes && antes.isConnected && antes.focus) antes.focus({ preventScroll: true });
+        res(r);
+      };
+      const voltar = () => fim(null);
+      const tecla = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); fim(null); } };
+      window.addEventListener('keydown', tecla, true); window.addEventListener('popstate', voltar);
+      el.addEventListener('change', (e) => {
+        const g = e.target.closest('.esc-grupo'), mae = g.querySelector('[data-secao]');
+        if (mae) {
+          const filhos = [...g.querySelectorAll('[data-item]')];
+          if (e.target === mae) filhos.forEach(x => { x.checked = mae.checked; });
+          const n = filhos.filter(x => x.checked).length;
+          mae.checked = n === filhos.length; mae.indeterminate = n > 0 && n < filhos.length;
+        }
+        ok.disabled = !itens.some(x => x.checked);
+      });
+      el.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-esc]'); if (!b) return;
+        fim(b.dataset.esc === 'sim' ? filtrarSlides(slides, new Set(itens.filter(x => !x.checked).map(x => x.dataset.item))) : null);
+      });
+      ok.focus({ preventScroll: true });
+    });
+  }
+
+  async function exportarPptx(todos, botao) {
+    const slides = await escolherConteudo(todos, 'PowerPoint');
+    if (slides) await exportar(botao, 'PowerPoint', () => criarPptx(slides));
+  }
+  async function exportarDocx(todos, botao) {
+    const slides = await escolherConteudo(soTexto(todos), 'Word');
+    if (slides) await exportar(botao, 'Word', () => criarDocx(slides));
+  }
+  async function criarPptx(slides) {
     await Promise.all([carregarScript('vendor/pptxgen.bundle.js'), carregarScript('js/pptx.js')]);
     const refs = refsDe(slides), { blob, falhas } = await window.gerarPptx(slides, { secoes: SECOES, urlFoto, titulo: refs.join('; ') });
     baixar(blob, `apresentacao-${nomeArquivo(refs)}.pptx`);
     return falhas;
-  });
-  const exportarDocx = (slides, botao) => exportar(botao, 'Word', async () => {
+  }
+  async function criarDocx(slides) {
     await Promise.all([carregarScript('vendor/docx.iife.js'), carregarScript('js/docx-exportar.js')]);
-    const refs = refsDe(soTexto(slides));
+    const refs = refsDe(slides);
     baixar(await window.gerarDocx(agrupar(slides), { secoes: SECOES, titulo: refs.join('; ') }), `estudo-${nomeArquivo(refs)}.docx`);
-  });
+  }
 
   // ---------------------------------------------- visualizar: o mesmo conteúdo dos slides em lista, para estudo
   // sem mapas e sem fotos; na mesma ordem da apresentação
@@ -1701,6 +1794,7 @@
     document.body.appendChild(el);
     document.body.classList.add('apresentando'); $app.inert = true; $modais.inert = true;
     const tecla = (e) => {
+      if (escolhendo) return;
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); sair(); }
       else if (e.key === 'Delete' || e.key === 'Backspace') e.stopImmediatePropagation();   // não chega ao mapa que está por baixo
     };
@@ -1829,6 +1923,7 @@
       mostrar(n + d, d);
     }
     const tecla = (e) => {
+      if (escolhendo) return;   // a janela de escolha tem as próprias teclas
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key;
       if (e.target === $versos && k !== 'Escape') return;   // a lista de versículos usa as próprias teclas
@@ -1962,8 +2057,8 @@
         if (!m.el.isConnected) return false;
         if (!slides.length) { toast('Os versículos escolhidos ainda não têm nada seu para mostrar.', true); return false; }
         if (vazios.length) toast(`Sem anotações, ficou de fora: ${vazios.join('; ')}`);
-        if (como === 'pptx') { b.textContent = 'Gerando…'; await exportarPptx(slides, b); }
-        else if (como === 'docx') { b.textContent = 'Gerando…'; await exportarDocx(slides, b); }
+        if (como === 'pptx') { b.textContent = nome; await exportarPptx(slides, b); }
+        else if (como === 'docx') { b.textContent = nome; await exportarDocx(slides, b); }
         else if (como === 'lista') abrirVisualizar(slides, b); else abrirApresentacao(slides, b);
       } finally { b.textContent = nome; setTimeout(() => botoes.forEach(x => { x.disabled = !escolhidos.length; })); }
       return false;   // a janela continua aberta: ao sair dos slides, a seleção está ali

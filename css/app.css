@@ -957,3 +957,14 @@ body.apresentando #toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
 .vis li p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .vis small { display: block; margin-top: 3px; font-family: 'Source Sans 3', sans-serif; font-size: 14px; line-height: 1.4; color: var(--tinta-2); }
 @media (max-width: 640px) { body:has(.modal-gerar):not(.apresentando) #toast { bottom: calc(140px + env(safe-area-inset-bottom)); } }
+
+/* ---------- escolher o que entra no arquivo ---------- */
+.esc-fundo { z-index: 1900; }
+.esc-fundo .modal { width: min(520px, 100%); }
+.esc-fundo .sub { margin: 18px 0 6px; }
+.esc-grupo { padding: 4px 0; border-bottom: 1px solid var(--linha-suave); }
+.esc-item { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 0 4px 32px; font-size: 16px; line-height: 1.3; cursor: pointer; }
+.esc-secao { padding-left: 0; font-weight: 700; color: var(--s); }
+.esc-item input { flex: none; width: 20px; height: 20px; margin: 0; padding: 0; accent-color: var(--s); }
+.esc-item span { min-width: 0; overflow-wrap: anywhere; }
+.esc-item small { color: var(--tinta-3); }
