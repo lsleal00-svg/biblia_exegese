@@ -39,6 +39,7 @@
     pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5l4 4L8 20H4v-4z"/><path d="M13.5 6.5l4 4"/></svg>',
     eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
+    tela: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M5 4v11h14V4M12 15v3M8 21l4-3 4 3"/></svg>',
     lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
     gh: '<svg viewBox="0 0 24 24" aria-hidden="true" class="fill"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>'
   };
@@ -178,18 +179,17 @@
     return S.livros[arquivo];
   }
 
-  async function carregarVersiculo(livro, cap, ver) {
+  async function lerVersiculo(livro, cap, ver) {
     const f = { livro, capitulo: cap, versiculo: ver };
     const [cel, cit, blo] = await Promise.all([
       D.listar('celulas', f, null), D.listar('citacoes', f), D.listar('blocos', f, 'ordem')
     ]);
-    S.celulas = new Map(cel.map(c => [c.coluna + '|' + c.linha, c]));
-    S.citacoes = cit; S.blocos = blo;
-    try { const m = await D.listar('mapas', f, null); S.mapa = m[0] || null; }
-    catch (e) { S.mapa = null; }
-    try { S.fotos = await D.listar('fotos', f, 'ordem'); }
-    catch (e) { S.fotos = []; }
+    const r = { celulas: new Map(cel.map(c => [c.coluna + '|' + c.linha, c])), citacoes: cit, blocos: blo, mapa: null, fotos: [] };
+    try { const m = await D.listar('mapas', f, null); r.mapa = m[0] || null; } catch (e) { /* sem mapa */ }
+    try { r.fotos = await D.listar('fotos', f, 'ordem'); } catch (e) { /* sem fotos */ }
+    return r;
   }
+  async function carregarVersiculo(livro, cap, ver) { Object.assign(S, await lerVersiculo(livro, cap, ver)); }
   async function salvarPref() {
     try { await D.gravar('preferencias', { dados: S.pref }, []); }
     catch (e) { toast('Não foi possível salvar a preferência: ' + e.message, true); }
@@ -332,7 +332,7 @@
         <button role="tab" data-tes="at" aria-selected="${tes === 'at'}" class="${tes === 'at' ? 'ativa' : ''}">Antigo Testamento</button>
         <button role="tab" data-tes="nt" aria-selected="${tes === 'nt'}" class="${tes === 'nt' ? 'ativa' : ''}">Novo Testamento</button>
       </nav>
-      <section class="estante-intro">${intro}</section>
+      <section class="estante-intro">${intro}<button class="btn btn-apresentar" data-acao="gerar">${I.tela}Gerar Apresentação</button></section>
       ${CANON.filter(d => (d.testamento || 'at') === tes).map(d => `
         <section class="divisao ${d.cor}">
           <header class="divisao-cab">
@@ -346,6 +346,7 @@
         </section>`).join('')}
     </main>`;
     ligarCabecalho();
+    $app.querySelector('[data-acao="gerar"]').onclick = modalGerar;
     $app.querySelectorAll('[data-tes]').forEach(b => b.onclick = () => {
       if (b.dataset.tes === tes) return;
       store.set('testamento', b.dataset.tes); telaEstante();
@@ -441,7 +442,7 @@
         </div>
         ${nt && !v.gr.length ? '<p class="nota-vers">Este versículo não está no texto grego da Nestle-Aland 28: a edição crítica o trata como acréscimo de manuscritos posteriores (ele aparece no Texto Majoritário e no Textus Receptus).</p>' : ''}
         ${nt && !v.gr.length && !laVerso ? '' : `<button class="link pequeno" data-acao="originais">${S.mostrarOriginais ? 'Ocultar' : 'Mostrar'} ${nt ? (ctx.dados.lex_la ? (v.gr.length ? 'grego e latim' : 'latim') : 'grego') : (ctx.dados.lex_la ? 'hebraico, grego e latim' : 'hebraico e grego')} do versículo</button>`}
-        <div class="verso-acoes"><button class="btn btn-apresentar" data-acao="apresentar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M5 4v11h14V4M12 15v3M8 21l4-3 4 3"/></svg>Apresentar</button></div>
+        <div class="verso-acoes"><button class="btn btn-apresentar" data-acao="apresentar">${I.tela}Apresentar</button></div>
       </section>
       <div class="tabela-moldura">
         <div class="rolagem-topo" id="rolagem-topo" aria-hidden="true"><div></div></div>
@@ -455,7 +456,7 @@
     if (bOrig) bOrig.onclick = () => {
       S.mostrarOriginais = !S.mostrarOriginais; store.set('originais', S.mostrarOriginais ? '1' : '0'); desenharExegese();
     };
-    const bAp = $app.querySelector('[data-acao="apresentar"]'); bAp.onclick = () => apresentar(bAp);
+    const bAp = $app.querySelector('[data-acao="apresentar"]'); bAp.onclick = () => apresentarVerso(bAp);
     ligarTabela(); ligarInferior();
     if (S.aba === 'mapa') montarMapa();
     if (S.aba === 'fotos') preencherFotos();
@@ -1478,106 +1479,188 @@
     });
   }
 
-  // ------------------------------------------------------------------ apresentar o versículo em slides
-  // Entra somente o que foi escrito pelo usuário. Ordem: cada palavra (referências, comentários, dicionários)
-  // e, depois, os slides do versículo inteiro (Espírito de Profecia, teóricos, contexto, mapa, fotos, aplicação).
-  async function montarSlides() {
-    const { v, cap, ver, livro, sigla } = ctx;
-    const slides = [];
-    const corpoCit = (c) => {
-      const o = obraPorId(c.obra_id);
-      return `<p class="ap-texto">${c.tipo === 'direta' ? `“${h(c.texto)}”` : h(c.texto)}</p>
-        <p class="ap-ref">${h(refComPagina(o ? o.referencia : '(obra excluída)', c.pagina))}</p>`;
-    };
-    const tituloObra = (c) => (obraPorId(c.obra_id) || {}).titulo || '';
-    const lang = ehNT() ? 'lang="grc"' : 'lang="he" dir="rtl"';
+  // ------------------------------------------------------------------ apresentar em slides
+  // Entra somente o que foi escrito pelo usuário. Ordem dentro do versículo: cada palavra (comentários e dicionários,
+  // com as referências logo abaixo da palavra) e, depois, os slides do versículo inteiro.
+  // cor = faixa do topo; claro = fundo do slide
+  const SECOES = {
+    referencias: { nome: 'Referências', cor: '#4b3c86', claro: '#f6f3fc' },
+    comentario: { nome: 'Comentários', cor: '#8a4512', claro: '#fdf5ec' },
+    dicionario: { nome: 'Dicionários', cor: '#7a2e60', claro: '#fcf3f9' },
+    ep: { nome: 'Espírito de Profecia', cor: '#1f4b7d', claro: '#f1f6fc' },
+    teoricos: { nome: 'Teóricos', cor: '#2f5f36', claro: '#f2f8f1' },
+    contexto: { nome: 'Contexto Histórico', cor: '#5b541a', claro: '#f9f7e9' },
+    mapa: { nome: 'Mapa', cor: '#125a60', claro: '#eef8f8' },
+    fotos: { nome: 'Fotos', cor: '#424955', claro: '#f4f5f7' },
+    aplicacao: { nome: 'Aplicação', cor: '#98203a', claro: '#fdf2f3' }
+  };
+  const semPonto = (t) => String(t || '').replace(/[\s,.;·:׃]+$/, '');
 
-    // ---- palavras
+  // slides de um versículo já carregado em ctx e S (não espera nada: quem chama garante os dados)
+  function slidesDoVerso(salvos) {
+    const { v, cap, ver, livro, sigla } = ctx, slides = [], idioma = ehNT() ? 'grc' : 'he';
+    const verso = {
+      ref: `${livro.nome} ${cap}${v.titulo ? ' (título)' : ':' + ver}`,
+      texto: v.titulo && !v.pt ? linhas().map(r => r[0]).join(' ') : v.pt, idioma: v.titulo && !v.pt ? idioma : null
+    };
+    const cit = (c) => {
+      const o = obraPorId(c.obra_id);
+      return { obra: o ? o.titulo : '', texto: c.tipo === 'direta' ? `“${c.texto.trim()}”` : c.texto.trim(), fonte: refComPagina(o ? o.referencia : '(obra excluída)', c.pagina) };
+    };
     const coms = obrasCat('comentario'), dics = obrasCat('dicionario');
-    for (let i = 0; i < linhas().length; i++) {
-      const r = linhas()[i], refs = ordenarRefs(concRefs(i));
+    linhas().forEach((r, i) => {
+      const refs = ordenarRefs(concRefs(i)).map(refCurta).join('; ');
       const cits = (obras) => obras.flatMap(o => citacoesCelula(o.id, i));
       const cc = cits(coms), cd = cits(dics);
-      if (!refs.length && !cc.length && !cd.length) continue;
-      const pt = cel('pt', i) || ptAuto(r);
-      const cab = `<div class="ap-palavra">${pt ? `<h2>${h(pt)}</h2>` : ''}
-        <p class="ap-original"><span class="ap-orig" ${lang}>${h(r[0].replace(/[\s,.;·:׃]+$/, ''))}</span> <span class="ap-translit">${h(r[1])}</span></p></div>`;
-      if (refs.length) {
-        const textosRef = await Promise.all(refs.map(textoDaRef));
-        // passagens longas são divididas em mais de um slide
-        const limite = innerWidth < 700 ? 420 : 620;
-        const paginas = [[]]; let soma = 0;
-        refs.forEach((ref, k) => {
-          const t = textosRef[k], n = (t.texto || t.aviso).length + 60;
-          if (soma && soma + n > limite) { paginas.push([]); soma = 0; }
-          soma += n;
-          paginas[paginas.length - 1].push(`<div class="ap-passagem"><h4>${h(refLonga(ref))}</h4>
-            <p class="${t.texto ? '' : 'ap-aviso'}">${h(t.texto || t.aviso)}</p></div>`);
-        });
-        paginas.forEach((p, k) => slides.push({ cab, secao: 'Referências bíblicas' + (paginas.length > 1 ? ` (${k + 1} de ${paginas.length})` : ''), corpo: p.join('') }));
-      }
-      const porCit = (lista, nome) => lista.forEach(c => slides.push({ cab, secao: nome, obra: tituloObra(c), corpo: corpoCit(c) }));
-      porCit(cc, 'Comentário'); porCit(cd, 'Dicionário');
-    }
-
-    // ---- versículo inteiro
-    const refVerso = `${livro.nome} ${cap}${v.titulo ? ' (título)' : ':' + ver}`;
-    const cabV = `<div class="ap-verso">${v.titulo && !v.pt ? `<p ${lang}>${h(linhas().map(r => r[0]).join(' '))}</p>` : `<p>${h(v.pt)}</p>`}<span>${h(refVerso)}</span></div>`;
-    const geral = (s) => slides.push({ cab: cabV, verso: true, ...s });
-    const porSecao = (sec, nome) => S.citacoes.filter(c => c.secao === sec).forEach(c => geral({ secao: nome, obra: tituloObra(c), corpo: corpoCit(c) }));
-    porSecao('ep', 'Espírito de Profecia');
-    porSecao('teoricos', 'Teóricos');
-    const blocos = S.blocos.filter(b => b.secao === 'contexto' && (b.conteudo || '').trim());
-    blocos.sort((a, b) => (b.titulo_tipo === 'ano') - (a.titulo_tipo === 'ano'));
-    if (blocos.length) geral({ secao: 'Contexto histórico', corpo: `<dl class="ap-blocos ${blocos.length > 1 ? 'varios' : ''}">${blocos.map(b => `<div><dt>${h(tituloBloco(b))}</dt><dd>${h(b.conteudo)}</dd></div>`).join('')}</dl>` });
-    porSecao('contexto', 'Contexto histórico');
-
-    // mapas: os salvos com nome neste versículo e o próprio mapa do versículo, se tiver desenho.
+      if (!refs && !cc.length && !cd.length) return;
+      const palavra = { i, pt: cel('pt', i) || ptAuto(r), orig: semPonto(r[0]), tr: r[1], idioma, refs };
+      cc.forEach(c => slides.push({ verso, palavra, sec: 'comentario', ...cit(c) }));
+      cd.forEach(c => slides.push({ verso, palavra, sec: 'dicionario', ...cit(c) }));
+      if (!cc.length && !cd.length) slides.push({ verso, palavra, sec: 'referencias' });
+    });
+    const citacoes = (sec) => S.citacoes.filter(c => c.secao === sec).forEach(c => slides.push({ verso, sec, ...cit(c) }));
+    citacoes('ep'); citacoes('teoricos');
+    const comTexto = (sec) => S.blocos.filter(b => b.secao === sec && (b.conteudo || '').trim());
+    const blocos = comTexto('contexto').sort((a, b) => (b.titulo_tipo === 'ano') - (a.titulo_tipo === 'ano'));
+    if (blocos.length) slides.push({ verso, sec: 'contexto', blocos: blocos.map(b => ({ titulo: tituloBloco(b), texto: b.conteudo.trim() })) });
+    citacoes('contexto');
+    // mapas: os salvos com nome neste versículo e o do próprio versículo, se tiver desenho.
     // O do versículo não se repete quando é só uma versão anterior de um mapa salvo.
-    let salvos = [];
-    try {
-      salvos = (await D.listar('mapas_salvos', {}, null)).filter(m => m.livro === sigla && +m.capitulo === cap && +m.versiculo === ver);
-      salvos.sort((a, b) => String(a.criado_em || '').localeCompare(String(b.criado_em || '')));
-    } catch (e) { /* tabela ausente: segue só com o mapa do versículo */ }
+    const meus = salvos.filter(m => m.livro === sigla && +m.capitulo === cap && +m.versiculo === ver)
+      .sort((a, b) => String(a.criado_em || '').localeCompare(String(b.criado_em || '')));
     const elVerso = (S.mapa && S.mapa.elementos) || [];
-    const repetido = salvos.some(m => { const ids = new Set((m.elementos || []).map(e => e.id)); return elVerso.every(e => ids.has(e.id)); });
+    const repetido = meus.some(m => { const ids = new Set((m.elementos || []).map(e => e.id)); return elVerso.every(e => ids.has(e.id)); });
     if (window.MapaExegese) {
-      if (elVerso.length && !repetido) geral({ secao: 'Mapa', mapa: S.mapa });
-      salvos.forEach(m => geral({ secao: 'Mapa', obra: m.nome, mapa: m }));
+      const mp = (m, obra) => slides.push({ verso, sec: 'mapa', obra, mapa: { vista: m.vista, elementos: (m.elementos || []).map(e => ({ ...e })) } });
+      if (elVerso.length && !repetido) mp(S.mapa, '');
+      meus.forEach(m => mp(m, m.nome));
     }
-    S.fotos.forEach(f => geral({ secao: 'Foto', foto: f, corpo: `<figure class="ap-foto"><img alt="${h(f.legenda || '')}">${f.legenda ? `<figcaption>${h(f.legenda)}</figcaption>` : ''}</figure>` }));
-    S.blocos.filter(b => b.secao === 'aplicacao' && (b.conteudo || '').trim())
-      .forEach(b => geral({ secao: 'Aplicação', obra: b.titulo, corpo: `<p class="ap-texto">${h(b.conteudo)}</p>` }));
-    return { slides, refVerso };
+    S.fotos.forEach(f => slides.push({ verso, sec: 'fotos', foto: { caminho: f.caminho, legenda: f.legenda || '' } }));
+    comTexto('aplicacao').forEach(b => slides.push({ verso, sec: 'aplicacao', obra: b.titulo || '', texto: b.conteudo.trim() }));
+    return slides;
+  }
+  const mapasSalvos = async () => { try { return await D.listar('mapas_salvos', {}, null); } catch (e) { return []; } };
+
+  // vários versículos, na ordem recebida: [{ livro, cap, ver }]
+  async function slidesDaLista(lista, aviso) {
+    const salvos = await mapasSalvos(), slides = [], vazios = [];
+    for (let k = 0; k < lista.length; k++) {
+      const { livro, cap, ver } = lista[k];
+      aviso(`Preparando ${k + 1} de ${lista.length}…`);
+      const dados = await carregarLivro(livro.arquivo), v = dados.versiculos[`${cap}:${ver}`];
+      const lido = await lerVersiculo(livro.abrev, cap, ver);
+      // usa as mesmas funções da tela do versículo, com os dados deste, e devolve os da tela em seguida
+      const ctx0 = ctx, S0 = { celulas: S.celulas, citacoes: S.citacoes, blocos: S.blocos, mapa: S.mapa, fotos: S.fotos };
+      let s;
+      try { ctx = { livro, dados, cap, ver, v, sigla: livro.abrev }; Object.assign(S, lido); s = slidesDoVerso(salvos); }
+      finally { ctx = ctx0; Object.assign(S, S0); }
+      if (s.length) slides.push(...s); else vazios.push(`${livro.abrev} ${cap}:${ver}`);
+    }
+    return { slides, vazios };
+  }
+
+  async function apresentarVerso(botao) {
+    if (apresentando) return;
+    const hash = location.hash;
+    botao.disabled = true;
+    try {
+      if (mapaAtual && mapaAtual.gravar) await mapaAtual.gravar();   // alteração do mapa ainda não gravada
+      const salvos = await mapasSalvos();
+      if (location.hash !== hash) return;   // mudou de versículo enquanto carregava
+      const slides = slidesDoVerso(salvos);
+      if (!slides.length) return toast('Ainda não há nada seu para apresentar neste versículo.');
+      abrirApresentacao(slides, botao);
+    } catch (e) { toast('Não foi possível abrir a apresentação: ' + e.message, true); }
+    finally { botao.disabled = false; }
+  }
+
+  // ---------------------------------------------- exportar em PowerPoint
+  const scripts = {};
+  const carregarScript = (src) => scripts[src] || (scripts[src] = new Promise((ok, falha) => {
+    const s = document.createElement('script'); s.src = src; s.onload = ok;
+    s.onerror = () => { delete scripts[src]; s.remove(); falha(new Error(`o arquivo ${src} não está no site`)); };
+    document.head.appendChild(s);
+  }));
+  let exportandoPptx = false;
+  async function exportarPptx(slides, botao) {
+    if (exportandoPptx) return;
+    exportandoPptx = true; botao.disabled = true; toast('Gerando o PowerPoint…');
+    try {
+      await Promise.all([carregarScript('vendor/pptxgen.bundle.js'), carregarScript('js/pptx.js')]);
+      const refs = [...new Set(slides.map(s => s.verso.ref))];
+      const nome = (refs.length === 1 ? refs[0] : `${refs[0]} e mais ${refs.length - 1}`).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+      const { blob, falhas } = await window.gerarPptx(slides, { secoes: SECOES, urlFoto, titulo: refs.join('; ') });
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = `apresentacao-${nome}.pptx`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 20000);
+      if (falhas.length) toast('PowerPoint salvo, mas faltou: ' + falhas.join('; '), true); else toast('PowerPoint salvo');
+    } catch (e) { toast('Não foi possível gerar o PowerPoint: ' + e.message, true); }
+    finally { exportandoPptx = false; botao.disabled = false; }
+  }
+
+  // ---------------------------------------------- tela de slides
+  function slideHTML(s) {
+    const p = s.palavra, lang = (id) => id === 'he' ? 'lang="he" dir="rtl"' : id === 'grc' ? 'lang="grc"' : '';
+    const cab = p
+      ? `<div class="ap-palavra">${p.pt ? `<h2>${h(p.pt)}</h2>` : ''}<p class="ap-original"><span class="ap-orig" ${lang(p.idioma)}>${h(p.orig)}</span> <span class="ap-translit">${h(p.tr)}</span></p></div>
+        ${p.refs ? `<p class="ap-refs">${h(p.refs).replace(/(\S+) (\d)/g, '$1&nbsp;$2')}</p>` : ''}`
+      : `<div class="ap-verso"><p ${lang(s.verso.idioma)}>${h(s.verso.texto)}</p><span>${h(s.verso.ref)}</span></div>`;
+    const topo = `<header class="ap-cab ${p ? '' : 'do-verso'}">${cab}</header>`;
+    if (s.sec === 'referencias') return topo;
+    let corpo, tipo = 'rola';
+    if (s.mapa) { tipo = 'de-mapa'; corpo = '<div class="ap-mapa"></div>'; }
+    else if (s.foto) { tipo = 'de-foto'; corpo = `<div class="ap-miolo"><figure class="ap-foto"><img alt="${h(s.foto.legenda)}">${s.foto.legenda ? `<figcaption>${h(s.foto.legenda)}</figcaption>` : ''}</figure></div>`; }
+    else if (s.blocos) corpo = `<div class="ap-miolo"><dl class="ap-blocos ${s.blocos.length > 1 ? 'varios' : ''}">${s.blocos.map(b => `<div><dt>${h(b.titulo)}</dt><dd>${h(b.texto)}</dd></div>`).join('')}</dl></div>`;
+    else corpo = `<div class="ap-miolo"><p class="ap-texto">${h(s.texto)}</p>${s.fonte ? `<p class="ap-ref">${h(s.fonte)}</p>` : ''}</div>`;
+    return `${topo}<div class="ap-secao"><b>${h(SECOES[s.sec].nome)}</b>${s.obra ? `<span>${h(s.obra)}</span>` : ''}</div><div class="ap-corpo ${tipo}">${corpo}</div>`;
   }
 
   let apresentando = false;
-  async function apresentar(botao) {
+  function abrirApresentacao(slides, botao) {
     if (apresentando) return;
-    apresentando = true; botao.disabled = true;
-    const hash = location.hash;
-    let dados;
-    try {
-      if (mapaAtual && mapaAtual.gravar) await mapaAtual.gravar();   // alteração do mapa ainda não gravada
-      dados = await montarSlides();
-    } catch (e) { apresentando = false; botao.disabled = false; return toast('Não foi possível abrir a apresentação: ' + e.message, true); }
-    botao.disabled = false;
-    if (location.hash !== hash) { apresentando = false; return; }   // mudou de versículo enquanto carregava
-    const { slides, refVerso } = dados;
-    if (!slides.length) { apresentando = false; return toast('Ainda não há nada seu para apresentar neste versículo.'); }
+    apresentando = true;
+    const versos = [];   // { verso, ini } na ordem dos slides
+    slides.forEach((s, i) => { if (!versos.length || versos[versos.length - 1].verso !== s.verso) versos.push({ verso: s.verso, ini: i }); });
+    const versoDe = (i) => versos.findLastIndex ? versos.findLastIndex(x => x.ini <= i) : versos.filter(x => x.ini <= i).length - 1;
 
     const el = document.createElement('div');
     el.className = 'ap'; el.tabIndex = -1;
-    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Apresentação de ' + refVerso);
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Apresentação');
     el.innerHTML = `<div class="ap-progresso"><i></i></div><div class="ap-palco" aria-live="polite"></div>
-      <footer class="ap-pe"><span class="ap-pe-ref">${h(refVerso)}</span>
+      <nav class="ap-barra" aria-label="Seções">
+        ${versos.length > 1 ? `<select class="ap-versos" aria-label="Ir para o versículo">${versos.map((x, k) => `<option value="${k}">${h(x.verso.ref)}</option>`).join('')}</select>` : `<span class="ap-pe-ref">${h(versos[0].verso.ref)}</span>`}
+        <div class="ap-secoes"></div></nav>
+      <footer class="ap-pe"><div><button class="btn sec pequeno" data-ap="pptx" title="Exportar em PowerPoint">${I.baixar}PPTX</button></div>
         <div class="ap-nav"><button class="icone" data-ap="ant" aria-label="Slide anterior">${I.left}</button><span class="ap-conta"></span><button class="icone" data-ap="prox" aria-label="Próximo slide">${I.right}</button></div>
         <div class="ap-fim">${document.fullscreenEnabled ? '<button class="icone" data-ap="tela" title="Tela cheia" aria-label="Tela cheia"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>' : ''}<button class="icone" data-ap="sair" title="Sair da apresentação" aria-label="Sair da apresentação">${I.x}</button></div></footer>`;
     document.body.appendChild(el);
-    document.body.classList.add('apresentando'); $app.inert = true;
-    const palco = el.querySelector('.ap-palco');
-    let n = 0, mapaSlide = null;
+    document.body.classList.add('apresentando'); $app.inert = true; $modais.inert = true;
+    const palco = el.querySelector('.ap-palco'), $secoes = el.querySelector('.ap-secoes'), $versos = el.querySelector('.ap-versos');
+    let n = 0, mapaSlide = null, versoNaBarra = -1;
 
+    // indicador: as seções do versículo atual; as de cada palavra ficam juntas, com a palavra na frente
+    function barra() {
+      const vi = versoDe(n), ini = versos[vi].ini, fim = vi + 1 < versos.length ? versos[vi + 1].ini : slides.length;
+      if (vi !== versoNaBarra) {
+        versoNaBarra = vi;
+        const grupos = [];
+        for (let i = ini; i < fim; i++) {
+          const s = slides[i];
+          let g = grupos[grupos.length - 1];
+          if (!g || g.palavra !== s.palavra) grupos.push(g = { palavra: s.palavra, secs: [] });
+          const u = g.secs[g.secs.length - 1];
+          if (u && u.sec === s.sec) u.fim = i; else g.secs.push({ sec: s.sec, ini: i, fim: i });
+        }
+        $secoes.innerHTML = grupos.map(g => `<div class="ap-grupo">${g.palavra ? `<span>${h(g.palavra.pt || g.palavra.orig)}</span>` : ''}${g.secs.map(u =>
+          `<button type="button" data-ini="${u.ini}" data-fim="${u.fim}" style="--s:${SECOES[u.sec].cor}">${h(SECOES[u.sec].nome)}${u.fim > u.ini ? ` <i>${u.fim - u.ini + 1}</i>` : ''}</button>`).join('')}</div>`).join('');
+        if ($versos) $versos.value = vi;
+      }
+      $secoes.querySelectorAll('button').forEach(b => {
+        const on = n >= +b.dataset.ini && n <= +b.dataset.fim;
+        if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+        if (on) { const r = b.getBoundingClientRect(), c = $secoes.getBoundingClientRect(); $secoes.scrollLeft += r.left + r.width / 2 - c.left - c.width / 2; }
+      });
+    }
     // a maior letra que cabe na caixa; abaixo do mínimo, a caixa rola
     function caber(caixa, min, max) {
       let a = min, b = max;
@@ -1589,9 +1672,9 @@
     function ajustar() {
       const cab = palco.querySelector('.ap-cab'), corpo = palco.querySelector('.ap-corpo'); if (!cab) return;
       const lado = Math.min(innerWidth * 0.62, innerHeight), cel = innerWidth < 700;
-      const verso = cab.classList.contains('do-verso');
-      caber(cab, cel ? 14 : 17, verso ? Math.max(cel ? 19 : 22, Math.min(36, lado * 0.038)) : Math.max(cel ? 34 : 36, Math.min(78, lado * 0.085)));
-      if (corpo.classList.contains('rola')) {
+      if (cab.classList.contains('do-verso')) caber(cab, cel ? 14 : 17, Math.max(cel ? 19 : 22, Math.min(36, lado * 0.038)));
+      else caber(cab, cel ? 26 : 30, Math.max(cel ? 34 : 36, Math.min(corpo ? 78 : 110, lado * (corpo ? 0.085 : 0.13))));
+      if (corpo && corpo.classList.contains('rola')) {
         caber(corpo, cel ? 17 : 21, Math.max(cel ? 23 : 26, Math.min(60, lado * 0.058)));
         corpo.classList.toggle('sobra', corpo.scrollHeight > corpo.clientHeight + 2);
       }
@@ -1600,17 +1683,14 @@
     function mostrar(i, sentido = 0) {
       if (i < 0 || i >= slides.length) return;
       n = i; limparMapa();
-      const s = slides[i];
-      palco.innerHTML = `<article class="ap-slide ${sentido > 0 ? 'vai' : sentido < 0 ? 'volta' : ''}">
-        <header class="ap-cab ${s.verso ? 'do-verso' : ''}">${s.cab}</header>
-        <div class="ap-secao"><b>${h(s.secao)}</b>${s.obra ? `<span>${h(s.obra)}</span>` : ''}</div>
-        <div class="ap-corpo ${s.mapa ? 'de-mapa' : s.foto ? 'de-foto' : 'rola'}">${s.mapa ? '<div class="ap-mapa"></div>' : `<div class="ap-miolo">${s.corpo}</div>`}</div></article>`;
+      const s = slides[i], cor = SECOES[s.sec];
+      palco.innerHTML = `<article class="ap-slide ${s.sec === 'referencias' ? 'so-palavra' : ''} ${sentido > 0 ? 'vai' : sentido < 0 ? 'volta' : ''}" style="--s:${cor.cor};--sc:${cor.claro}">${slideHTML(s)}</article>`;
       el.querySelector('.ap-conta').textContent = `${i + 1} de ${slides.length}`;
       el.querySelector('.ap-progresso i').style.transform = `scaleX(${(i + 1) / slides.length})`;
       el.querySelector('[data-ap="ant"]').disabled = i === 0;
       el.querySelector('[data-ap="prox"]').disabled = i === slides.length - 1;
-      ajustar();
-      if (s.mapa) mapaSlide = MapaExegese.montar(palco.querySelector('.ap-mapa'), { leitura: true, vista: s.mapa.vista, elementos: s.mapa.elementos || [], salvar: async () => {} });
+      barra(); ajustar();
+      if (s.mapa) mapaSlide = MapaExegese.montar(palco.querySelector('.ap-mapa'), { leitura: true, vista: s.mapa.vista, elementos: s.mapa.elementos });
       if (s.foto) {
         const img = palco.querySelector('.ap-foto img');
         urlFoto(s.foto.caminho).then(u => { img.src = u; }).catch(() => { img.replaceWith('Não foi possível abrir a foto.'); });
@@ -1627,8 +1707,9 @@
     }
     const tecla = (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const noBotao = e.target.closest && e.target.closest('button, a');
       const k = e.key;
+      if (e.target === $versos && k !== 'Escape') return;   // a lista de versículos usa as próprias teclas
+      const noBotao = e.target.closest && e.target.closest('button, a');
       let acao = null;
       if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !noBotao)) acao = () => andar(1, true);
       else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') acao = () => andar(-1, true);
@@ -1656,26 +1737,108 @@
       window.removeEventListener('resize', redim); window.removeEventListener('popstate', fechar);
       clearTimeout(tr); limparMapa();
       if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
-      el.remove(); document.body.classList.remove('apresentando'); $app.inert = false;
+      el.remove(); document.body.classList.remove('apresentando'); $app.inert = false; $modais.inert = false;
       if (botao.isConnected) botao.focus({ preventScroll: true });
     }
-    // o "voltar" do celular fecha a apresentação em vez de sair do versículo
+    // o "voltar" do celular fecha a apresentação em vez de sair da tela
     const sair = () => { if (history.state && history.state.apresentacao) history.back(); else fechar(); };
     history.pushState({ apresentacao: true }, '');
     window.addEventListener('popstate', fechar);
     window.addEventListener('keydown', tecla, true);
     window.addEventListener('resize', redim);
+    if ($versos) $versos.onchange = () => { const i = versos[+$versos.value].ini; $versos.blur(); el.focus({ preventScroll: true }); mostrar(i, i > n ? 1 : -1); };
     el.addEventListener('click', (e) => {
+      const sec = e.target.closest('[data-ini]');
+      if (sec) { const i = +sec.dataset.ini; return mostrar(i, i >= n ? 1 : -1); }
       const b = e.target.closest('[data-ap]'); if (!b) return;
       const a = b.dataset.ap;
       if (a === 'ant') andar(-1);
       if (a === 'prox') andar(1);
       if (a === 'sair') sair();
+      if (a === 'pptx') exportarPptx(slides, b);
       if (a === 'tela') (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()).catch(() => {});
     });
     el.focus({ preventScroll: true });
     mostrar(0);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (apresentando) ajustar(); });
+  }
+
+  // ---------------------------------------------- tela inicial: gerar apresentação com vários versículos
+  let escolhidos = [];   // na ordem em que foram tocados; fica guardado enquanto o app está aberto
+  function modalGerar() {
+    const ops = (lista) => (lista || []).map(ab => { const l = livroPorAbrev(ab); return l && l.ativo && l.arquivo ? `<option value="${h(ab)}">${h(l.nome)}</option>` : ''; }).join('');
+    const m = modal({
+      titulo: 'Gerar apresentação', largo: true,
+      corpo: `<div class="ger-campos">
+          <label class="campo">Livro<select id="g-livro"><option value="">Escolha o livro…</option><optgroup label="Antigo Testamento">${ops(window.ORDEM_AT)}</optgroup><optgroup label="Novo Testamento">${ops(window.ORDEM_NT)}</optgroup></select></label>
+          <label class="campo">Capítulo<select id="g-cap" disabled><option value="">—</option></select></label></div>
+        <div id="g-vers"><p class="dica">Escolha o livro e o capítulo e toque nos versículos. A apresentação segue a ordem em que você tocar.</p></div>
+        <h3 class="sub">Ordem da apresentação</h3><ol class="ger-lista" id="g-lista"></ol>`,
+      botoes: [{ texto: 'Exportar PPTX', classe: 'sec', acao: (el) => gerar(el, 'pptx') }, { texto: 'Apresentar', acao: (el) => gerar(el, 'slides') }]
+    });
+    const q = (s) => m.el.querySelector(s), $l = q('#g-livro'), $c = q('#g-cap'), $v = q('#g-vers'), $lista = q('#g-lista');
+    const botoes = [...m.el.querySelectorAll('.modal-rodape .btn')];
+    const chave = (x) => `${x.livro.abrev}|${x.cap}|${x.ver}`;
+    const nomeV = (x) => `${x.livro.nome} ${x.cap}${x.ver === 0 ? ' (título)' : ':' + x.ver}`;
+    function listar() {
+      $lista.innerHTML = escolhidos.length ? escolhidos.map((x, i) => `<li><span>${h(nomeV(x))}</span><button type="button" class="icone" data-tira="${i}" title="Tirar" aria-label="Tirar ${h(nomeV(x))}">${I.x}</button></li>`).join('')
+        : '<li class="vazio">Nenhum versículo escolhido.</li>';
+      botoes.forEach(b => { b.disabled = !escolhidos.length; });
+      const ordem = new Map(escolhidos.map((x, i) => [chave(x), i + 1]));
+      $v.querySelectorAll('[data-v]').forEach(b => {
+        const o = ordem.get(`${$l.value}|${$c.value}|${b.dataset.v}`);
+        b.classList.toggle('escolhido', !!o); b.setAttribute('aria-pressed', !!o);
+        b.querySelector('i').textContent = o || '';
+      });
+    }
+    $l.onchange = async () => {
+      $c.disabled = true; $c.innerHTML = '<option value="">—</option>'; $v.innerHTML = '';
+      const ab = $l.value; if (!ab) return;
+      $v.innerHTML = '<p class="dica">Carregando…</p>';
+      try {
+        const d = await carregarLivro(livroPorAbrev(ab).arquivo); if ($l.value !== ab) return;
+        $c.innerHTML = '<option value="">Escolha…</option>' + d.capitulos.map((_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
+        $c.disabled = false; $v.innerHTML = '';
+        if (d.capitulos.length === 1) { $c.value = '1'; $c.onchange(); }
+      } catch (e) { $v.innerHTML = `<p class="dica">${h(e.message)}</p>`; }
+    };
+    $c.onchange = async () => {
+      const ab = $l.value, cap = +$c.value; if (!cap) { $v.innerHTML = ''; return; }
+      const d = S.livros[livroPorAbrev(ab).arquivo];
+      const num = (v, t) => `<button type="button" class="num ${v ? '' : 'num-titulo'}" data-v="${v}" aria-pressed="false">${t}<i></i></button>`;
+      $v.innerHTML = `<div class="grade">${d.versiculos[`${cap}:0`] ? num(0, 'Título') : ''}${Array.from({ length: d.capitulos[cap - 1] }, (_, i) => num(i + 1, i + 1)).join('')}</div>
+        <p class="dica ger-legenda" hidden><span></span> versículos com anotações suas</p>`;
+      listar();
+      // destaca os versículos que têm conteúdo
+      const f = { livro: ab, capitulo: cap };
+      const ler = (t) => D.listar(t, f, null).catch(() => []);
+      const [ce, ci, bl, mp, fo] = await Promise.all(['celulas', 'citacoes', 'blocos', 'mapas', 'fotos'].map(ler));
+      if ($l.value !== ab || +$c.value !== cap) return;
+      const tem = new Set([...ce.filter(x => x.coluna === 'conc' && x.valor), ...ci, ...bl.filter(x => (x.conteudo || '').trim()), ...mp.filter(x => (x.elementos || []).length), ...fo].map(x => +x.versiculo));
+      $v.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('tem', tem.has(+b.dataset.v)));
+      $v.querySelector('.ger-legenda').hidden = !tem.size;
+    };
+    $v.onclick = (e) => {
+      const b = e.target.closest('[data-v]'); if (!b) return;
+      const x = { livro: livroPorAbrev($l.value), cap: +$c.value, ver: +b.dataset.v };
+      const i = escolhidos.findIndex(y => chave(y) === chave(x));
+      if (i >= 0) escolhidos.splice(i, 1); else escolhidos.push(x);
+      listar();
+    };
+    $lista.onclick = (e) => { const b = e.target.closest('[data-tira]'); if (b) { escolhidos.splice(+b.dataset.tira, 1); listar(); } };
+    async function gerar(el, como) {
+      const b = botoes[como === 'pptx' ? 0 : 1], nome = b.textContent;
+      botoes.forEach(x => { x.disabled = true; });
+      try {
+        const { slides, vazios } = await slidesDaLista(escolhidos.slice(), (t) => { b.textContent = t; });
+        if (!m.el.isConnected) return false;
+        if (!slides.length) { toast('Os versículos escolhidos ainda não têm nada seu para apresentar.', true); return false; }
+        if (vazios.length) toast(`Sem anotações, ficou de fora: ${vazios.join('; ')}`);
+        if (como === 'pptx') { b.textContent = 'Gerando…'; await exportarPptx(slides, b); } else abrirApresentacao(slides, b);
+      } finally { b.textContent = nome; setTimeout(() => botoes.forEach(x => { x.disabled = !escolhidos.length; })); }
+      return false;   // a janela continua aberta: ao sair dos slides, a seleção está ali
+    }
+    listar();
   }
 
   // ------------------------------------------------------------------ fontes e licenças

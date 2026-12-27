@@ -818,6 +818,17 @@
 
     return {
       map,
+      // imagem do que está na tela, depois que o fundo terminar de carregar (até 9 s)
+      async imagem() {
+        const pend = () => { let p = false; map.eachLayer(l => { if (l.isLoading && l.isLoading()) p = true; }); return p; };
+        await new Promise(ok => setTimeout(ok, 150));
+        for (let i = 0; i < 45 && pend(); i++) await new Promise(ok => setTimeout(ok, 200));
+        await new Promise(ok => setTimeout(ok, 300));
+        if (document.fonts && document.fonts.ready) await document.fonts.ready;
+        const fundo = !!cont.querySelector('.leaflet-tile-pane img.leaflet-tile-loaded');
+        try { return { data: (await compor(true)).toDataURL('image/png'), semFundo: !fundo }; }
+        catch (e) { return { data: (await compor(false)).toDataURL('image/png'), semFundo: true }; }
+      },
       gravar() { if (timer) { clearTimeout(timer); salvarJa(); } return gravando; },
       destruir() {
         if (timer && !estado.aberto) { clearTimeout(timer); salvarJa(); }
@@ -835,5 +846,16 @@
   function localStorage_get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function localStorage_set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* sem armazenamento */ } }
 
-  window.MapaExegese = { montar };
+  // imagem de um mapa sem abri-lo na tela (exportação em PowerPoint)
+  async function imagem(m, w, hgt) {
+    if (!window.L) throw new Error('mapa');
+    const cx = document.createElement('div');
+    cx.style.cssText = `position:fixed;left:-6000px;top:0;width:${w}px;height:${hgt}px;pointer-events:none`;
+    document.body.appendChild(cx);
+    let mp = null;
+    try { mp = montar(cx, { leitura: true, vista: m.vista, elementos: m.elementos || [] }); return await mp.imagem(); }
+    finally { if (mp) mp.destruir(); cx.remove(); }
+  }
+
+  window.MapaExegese = { montar, imagem };
 })();
