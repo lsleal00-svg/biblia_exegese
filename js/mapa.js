@@ -76,6 +76,7 @@
       el.innerHTML = '<div class="mapa-erro">Não foi possível carregar o mapa. Verifique a conexão e recarregue a página.</div>';
       return { destruir() {} };
     }
+    const leitura = !!opcoes.leitura;   // apresentação: só mostra o mapa, sem ferramentas e sem gravar nada
     const estado = {
       vista: opcoes.vista || null,
       elementos: (opcoes.elementos || []).map(e => ({ ...e })),
@@ -84,7 +85,7 @@
       cor: localStorage_get('mapa-cor') || CORES[1]
     };
     el.innerHTML = `
-      <div class="mapa-casca">
+      <div class="mapa-casca${leitura ? ' leitura' : ''}">
         <aside class="mapa-painel" aria-label="Elementos do mapa">
           <h3 class="mapa-painel-titulo">Elementos</h3>
           <div class="mapa-ferramentas" role="toolbar">
@@ -129,7 +130,7 @@
 
     const map = L.map($mapa, {
       maxBounds: LIMITES, maxBoundsViscosity: 0.8, minZoom: 4, maxZoom: 18,
-      zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90, attributionControl: true, zoomControl: true
+      zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90, attributionControl: true, zoomControl: true, keyboard: !leitura
     });
     map.attributionControl.setPrefix(false);
     const esri = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
@@ -179,24 +180,26 @@
     function marcar(txt) { $status.textContent = txt; $status.classList.toggle('visivel', !!txt); }
     let ignorarAte = 0;
     const vistaAtual = () => { const c = map.getCenter(); return { lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), zoom: map.getZoom(), base: estado.base }; };
+    let gravando = Promise.resolve();
     function salvarJa() {
       timer = null;
+      if (leitura) return;
       if (estado.aberto) {   // mapa salvo aberto: cada alteração é gravada nele automaticamente
         if (Date.now() <= ignorarAte) return;
         const aberto = estado.aberto;
         estado.alterado = true; faixaAberto(); marcar('Salvando no mapa…');
-        Promise.resolve(opcoes.mapas.atualizar(aberto.id, { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) }))
+        gravando = Promise.resolve(opcoes.mapas.atualizar(aberto.id, { vista: vistaAtual(), elementos: estado.elementos.map(e => ({ ...e })) }))
           .then(() => { if (estado.aberto === aberto) { estado.alterado = false; faixaAberto(); } marcar(`Salvo em “${aberto.nome}”`); setTimeout(() => marcar(''), 1400); })
           .catch(e => marcar('Não salvou: ' + (e && e.message || 'erro')));
         return;
       }
       estado.vista = vistaAtual();
       marcar('Salvando…');
-      Promise.resolve(opcoes.salvar({ vista: estado.vista, elementos: estado.elementos }))
+      gravando = Promise.resolve(opcoes.salvar({ vista: estado.vista, elementos: estado.elementos }))
         .then(() => { marcar('Salvo'); setTimeout(() => marcar(''), 1400); })
         .catch(e => marcar('Não salvou: ' + (e && e.message || 'erro')));
     }
-    const salvar = () => { clearTimeout(timer); timer = setTimeout(salvarJa, 600); };
+    const salvar = () => { if (leitura) return; clearTimeout(timer); timer = setTimeout(salvarJa, 600); };
     map.on('moveend zoomend', salvar);
     map.on('baselayerchange', (ev) => { const k = chaveBase(ev.layer); if (k !== estado.base) { estado.base = k; salvar(); } });
 
@@ -221,12 +224,14 @@
       // com uma ferramenta ativa, tocar num elemento conta como tocar no mapa (ex.: seta que sai de uma cidade)
       const clicavel = (layer) => { layer.on('click', (ev) => {
         L.DomEvent.stop(ev);
+        if (leitura) { if (e.tipo === 'comentario') lerComentario(e); return; }
         if (Date.now() - arrastouEm < 350) return;   // fim de um arraste, não um toque
         if (estado.ferramenta && estado.ferramenta !== 'selecao') aoClicarMapa(ev.latlng);
         else if (e.tipo === 'comentario') { layer.closeTooltip && layer.closeTooltip(); selecionar(e.id); lerComentario(e); }
         else { selecionar(e.id); editar(e, ev.latlng); }
       }); return layer; };
       const arrastavel = (m) => {
+        if (leitura) { m.options.draggable = false; return m; }
         m.on('dragstart', () => { map.closePopup(); selecionar(e.id); });
         m.on('dragend', () => { const p = m.getLatLng(); e.lat = p.lat; e.lng = p.lng; salvar(); });
         return m;
@@ -330,15 +335,15 @@
     function lerComentario(e) {
       const div = L.DomUtil.create('div', 'mapa-editor coment-leitura');
       div.innerHTML = `<p class="mapa-editor-titulo">Comentário</p>
-        <div class="coment-texto">${e.texto ? h(e.texto) : '<span class="vazio">Sem texto. Toque em Editar para escrever.</span>'}</div>
-        <div class="ed-acoes"><button type="button" class="ed-ok sec ed-editar">Editar</button><button type="button" class="ed-ok">Fechar</button></div>`;
+        <div class="coment-texto">${e.texto ? h(e.texto) : `<span class="vazio">Sem texto.${leitura ? '' : ' Toque em Editar para escrever.'}</span>`}</div>
+        <div class="ed-acoes">${leitura ? '' : '<button type="button" class="ed-ok sec ed-editar">Editar</button>'}<button type="button" class="ed-ok">Fechar</button></div>`;
       L.DomEvent.disableClickPropagation(div); L.DomEvent.disableScrollPropagation(div);
       const pop = L.popup({ className: 'mapa-popup popup-coment', closeButton: true, autoPanPadding: [24, 24], autoPanPaddingTopLeft: [24, 56], offset: [6, -28], minWidth: 240, maxWidth: 320 })
         .setLatLng([e.lat, e.lng]).setContent(div).openOn(map);
       cont0.classList.add('lendo-coment');   // a dica do mouse some enquanto o cartão está aberto
       pop.on('remove', () => { cont0.classList.remove('lendo-coment'); if (estado.selecionado === e.id && !editandoComent) selecionar(null); });
       let editandoComent = false;
-      div.querySelector('.ed-editar').onclick = () => { editandoComent = true; map.closePopup(pop); editar(e); };
+      if (!leitura) div.querySelector('.ed-editar').onclick = () => { editandoComent = true; map.closePopup(pop); editar(e); };
       div.querySelector('.ed-ok:not(.ed-editar)').onclick = () => map.closePopup(pop);
     }
 
@@ -805,8 +810,15 @@
     setTimeout(() => map.invalidateSize(), 50);
     if (window.gsap && !reduzir) gsap.from(el.querySelectorAll('.mapa-ferr'), { autoAlpha: 0, y: 6, duration: 0.3, stagger: 0.025, ease: 'power3.out', clearProps: 'all' });
 
+    // tela pequena: se algum desenho ficou fora do recorte salvo, afasta até todos aparecerem
+    if (leitura && $mapa.clientWidth < 700 && estado.elementos.length) {
+      const pts = estado.elementos.flatMap(e => e.pontos || [[e.lat, e.lng]]);
+      if (!pts.every(p => map.getBounds().pad(-0.1).contains(p))) map.fitBounds(L.latLngBounds(pts), { padding: [36, 48], maxZoom: map.getZoom(), animate: false });
+    }
+
     return {
       map,
+      gravar() { if (timer) { clearTimeout(timer); salvarJa(); } return gravando; },
       destruir() {
         if (timer && !estado.aberto) { clearTimeout(timer); salvarJa(); }
         document.removeEventListener('keydown', aoTecla);

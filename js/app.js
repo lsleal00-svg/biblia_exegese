@@ -441,6 +441,7 @@
         </div>
         ${nt && !v.gr.length ? '<p class="nota-vers">Este versículo não está no texto grego da Nestle-Aland 28: a edição crítica o trata como acréscimo de manuscritos posteriores (ele aparece no Texto Majoritário e no Textus Receptus).</p>' : ''}
         ${nt && !v.gr.length && !laVerso ? '' : `<button class="link pequeno" data-acao="originais">${S.mostrarOriginais ? 'Ocultar' : 'Mostrar'} ${nt ? (ctx.dados.lex_la ? (v.gr.length ? 'grego e latim' : 'latim') : 'grego') : (ctx.dados.lex_la ? 'hebraico, grego e latim' : 'hebraico e grego')} do versículo</button>`}
+        <div class="verso-acoes"><button class="btn btn-apresentar" data-acao="apresentar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M5 4v11h14V4M12 15v3M8 21l4-3 4 3"/></svg>Apresentar</button></div>
       </section>
       <div class="tabela-moldura">
         <div class="rolagem-topo" id="rolagem-topo" aria-hidden="true"><div></div></div>
@@ -454,6 +455,7 @@
     if (bOrig) bOrig.onclick = () => {
       S.mostrarOriginais = !S.mostrarOriginais; store.set('originais', S.mostrarOriginais ? '1' : '0'); desenharExegese();
     };
+    const bAp = $app.querySelector('[data-acao="apresentar"]'); bAp.onclick = () => apresentar(bAp);
     ligarTabela(); ligarInferior();
     if (S.aba === 'mapa') montarMapa();
     if (S.aba === 'fotos') preencherFotos();
@@ -1474,6 +1476,206 @@
         atualizarInferior();
       } }]
     });
+  }
+
+  // ------------------------------------------------------------------ apresentar o versículo em slides
+  // Entra somente o que foi escrito pelo usuário. Ordem: cada palavra (referências, comentários, dicionários)
+  // e, depois, os slides do versículo inteiro (Espírito de Profecia, teóricos, contexto, mapa, fotos, aplicação).
+  async function montarSlides() {
+    const { v, cap, ver, livro, sigla } = ctx;
+    const slides = [];
+    const corpoCit = (c) => {
+      const o = obraPorId(c.obra_id);
+      return `<p class="ap-texto">${c.tipo === 'direta' ? `“${h(c.texto)}”` : h(c.texto)}</p>
+        <p class="ap-ref">${h(refComPagina(o ? o.referencia : '(obra excluída)', c.pagina))}</p>`;
+    };
+    const tituloObra = (c) => (obraPorId(c.obra_id) || {}).titulo || '';
+    const lang = ehNT() ? 'lang="grc"' : 'lang="he" dir="rtl"';
+
+    // ---- palavras
+    const coms = obrasCat('comentario'), dics = obrasCat('dicionario');
+    for (let i = 0; i < linhas().length; i++) {
+      const r = linhas()[i], refs = ordenarRefs(concRefs(i));
+      const cits = (obras) => obras.flatMap(o => citacoesCelula(o.id, i));
+      const cc = cits(coms), cd = cits(dics);
+      if (!refs.length && !cc.length && !cd.length) continue;
+      const pt = cel('pt', i) || ptAuto(r);
+      const cab = `<div class="ap-palavra">${pt ? `<h2>${h(pt)}</h2>` : ''}
+        <p class="ap-original"><span class="ap-orig" ${lang}>${h(r[0].replace(/[\s,.;·:׃]+$/, ''))}</span> <span class="ap-translit">${h(r[1])}</span></p></div>`;
+      if (refs.length) {
+        const textosRef = await Promise.all(refs.map(textoDaRef));
+        // passagens longas são divididas em mais de um slide
+        const limite = innerWidth < 700 ? 420 : 620;
+        const paginas = [[]]; let soma = 0;
+        refs.forEach((ref, k) => {
+          const t = textosRef[k], n = (t.texto || t.aviso).length + 60;
+          if (soma && soma + n > limite) { paginas.push([]); soma = 0; }
+          soma += n;
+          paginas[paginas.length - 1].push(`<div class="ap-passagem"><h4>${h(refLonga(ref))}</h4>
+            <p class="${t.texto ? '' : 'ap-aviso'}">${h(t.texto || t.aviso)}</p></div>`);
+        });
+        paginas.forEach((p, k) => slides.push({ cab, secao: 'Referências bíblicas' + (paginas.length > 1 ? ` (${k + 1} de ${paginas.length})` : ''), corpo: p.join('') }));
+      }
+      const porCit = (lista, nome) => lista.forEach(c => slides.push({ cab, secao: nome, obra: tituloObra(c), corpo: corpoCit(c) }));
+      porCit(cc, 'Comentário'); porCit(cd, 'Dicionário');
+    }
+
+    // ---- versículo inteiro
+    const refVerso = `${livro.nome} ${cap}${v.titulo ? ' (título)' : ':' + ver}`;
+    const cabV = `<div class="ap-verso">${v.titulo && !v.pt ? `<p ${lang}>${h(linhas().map(r => r[0]).join(' '))}</p>` : `<p>${h(v.pt)}</p>`}<span>${h(refVerso)}</span></div>`;
+    const geral = (s) => slides.push({ cab: cabV, verso: true, ...s });
+    const porSecao = (sec, nome) => S.citacoes.filter(c => c.secao === sec).forEach(c => geral({ secao: nome, obra: tituloObra(c), corpo: corpoCit(c) }));
+    porSecao('ep', 'Espírito de Profecia');
+    porSecao('teoricos', 'Teóricos');
+    const blocos = S.blocos.filter(b => b.secao === 'contexto' && (b.conteudo || '').trim());
+    blocos.sort((a, b) => (b.titulo_tipo === 'ano') - (a.titulo_tipo === 'ano'));
+    if (blocos.length) geral({ secao: 'Contexto histórico', corpo: `<dl class="ap-blocos ${blocos.length > 1 ? 'varios' : ''}">${blocos.map(b => `<div><dt>${h(tituloBloco(b))}</dt><dd>${h(b.conteudo)}</dd></div>`).join('')}</dl>` });
+    porSecao('contexto', 'Contexto histórico');
+
+    // mapas: os salvos com nome neste versículo e o próprio mapa do versículo, se tiver desenho.
+    // O do versículo não se repete quando é só uma versão anterior de um mapa salvo.
+    let salvos = [];
+    try {
+      salvos = (await D.listar('mapas_salvos', {}, null)).filter(m => m.livro === sigla && +m.capitulo === cap && +m.versiculo === ver);
+      salvos.sort((a, b) => String(a.criado_em || '').localeCompare(String(b.criado_em || '')));
+    } catch (e) { /* tabela ausente: segue só com o mapa do versículo */ }
+    const elVerso = (S.mapa && S.mapa.elementos) || [];
+    const repetido = salvos.some(m => { const ids = new Set((m.elementos || []).map(e => e.id)); return elVerso.every(e => ids.has(e.id)); });
+    if (window.MapaExegese) {
+      if (elVerso.length && !repetido) geral({ secao: 'Mapa', mapa: S.mapa });
+      salvos.forEach(m => geral({ secao: 'Mapa', obra: m.nome, mapa: m }));
+    }
+    S.fotos.forEach(f => geral({ secao: 'Foto', foto: f, corpo: `<figure class="ap-foto"><img alt="${h(f.legenda || '')}">${f.legenda ? `<figcaption>${h(f.legenda)}</figcaption>` : ''}</figure>` }));
+    S.blocos.filter(b => b.secao === 'aplicacao' && (b.conteudo || '').trim())
+      .forEach(b => geral({ secao: 'Aplicação', obra: b.titulo, corpo: `<p class="ap-texto">${h(b.conteudo)}</p>` }));
+    return { slides, refVerso };
+  }
+
+  let apresentando = false;
+  async function apresentar(botao) {
+    if (apresentando) return;
+    apresentando = true; botao.disabled = true;
+    const hash = location.hash;
+    let dados;
+    try {
+      if (mapaAtual && mapaAtual.gravar) await mapaAtual.gravar();   // alteração do mapa ainda não gravada
+      dados = await montarSlides();
+    } catch (e) { apresentando = false; botao.disabled = false; return toast('Não foi possível abrir a apresentação: ' + e.message, true); }
+    botao.disabled = false;
+    if (location.hash !== hash) { apresentando = false; return; }   // mudou de versículo enquanto carregava
+    const { slides, refVerso } = dados;
+    if (!slides.length) { apresentando = false; return toast('Ainda não há nada seu para apresentar neste versículo.'); }
+
+    const el = document.createElement('div');
+    el.className = 'ap'; el.tabIndex = -1;
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Apresentação de ' + refVerso);
+    el.innerHTML = `<div class="ap-progresso"><i></i></div><div class="ap-palco" aria-live="polite"></div>
+      <footer class="ap-pe"><span class="ap-pe-ref">${h(refVerso)}</span>
+        <div class="ap-nav"><button class="icone" data-ap="ant" aria-label="Slide anterior">${I.left}</button><span class="ap-conta"></span><button class="icone" data-ap="prox" aria-label="Próximo slide">${I.right}</button></div>
+        <div class="ap-fim">${document.fullscreenEnabled ? '<button class="icone" data-ap="tela" title="Tela cheia" aria-label="Tela cheia"><svg viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>' : ''}<button class="icone" data-ap="sair" title="Sair da apresentação" aria-label="Sair da apresentação">${I.x}</button></div></footer>`;
+    document.body.appendChild(el);
+    document.body.classList.add('apresentando'); $app.inert = true;
+    const palco = el.querySelector('.ap-palco');
+    let n = 0, mapaSlide = null;
+
+    // a maior letra que cabe na caixa; abaixo do mínimo, a caixa rola
+    function caber(caixa, min, max) {
+      let a = min, b = max;
+      caixa.style.fontSize = max + 'px';
+      if (caixa.scrollHeight <= caixa.clientHeight + 1) return;
+      while (b - a > 0.5) { const m = (a + b) / 2; caixa.style.fontSize = m + 'px'; if (caixa.scrollHeight <= caixa.clientHeight + 1) a = m; else b = m; }
+      caixa.style.fontSize = a + 'px';
+    }
+    function ajustar() {
+      const cab = palco.querySelector('.ap-cab'), corpo = palco.querySelector('.ap-corpo'); if (!cab) return;
+      const lado = Math.min(innerWidth * 0.62, innerHeight), cel = innerWidth < 700;
+      const verso = cab.classList.contains('do-verso');
+      caber(cab, cel ? 14 : 17, verso ? Math.max(cel ? 19 : 22, Math.min(36, lado * 0.038)) : Math.max(cel ? 34 : 36, Math.min(78, lado * 0.085)));
+      if (corpo.classList.contains('rola')) {
+        caber(corpo, cel ? 17 : 21, Math.max(cel ? 23 : 26, Math.min(60, lado * 0.058)));
+        corpo.classList.toggle('sobra', corpo.scrollHeight > corpo.clientHeight + 2);
+      }
+    }
+    function limparMapa() { if (mapaSlide) { try { mapaSlide.destruir(); } catch (e) { /* já removido */ } mapaSlide = null; } }
+    function mostrar(i, sentido = 0) {
+      if (i < 0 || i >= slides.length) return;
+      n = i; limparMapa();
+      const s = slides[i];
+      palco.innerHTML = `<article class="ap-slide ${sentido > 0 ? 'vai' : sentido < 0 ? 'volta' : ''}">
+        <header class="ap-cab ${s.verso ? 'do-verso' : ''}">${s.cab}</header>
+        <div class="ap-secao"><b>${h(s.secao)}</b>${s.obra ? `<span>${h(s.obra)}</span>` : ''}</div>
+        <div class="ap-corpo ${s.mapa ? 'de-mapa' : s.foto ? 'de-foto' : 'rola'}">${s.mapa ? '<div class="ap-mapa"></div>' : `<div class="ap-miolo">${s.corpo}</div>`}</div></article>`;
+      el.querySelector('.ap-conta').textContent = `${i + 1} de ${slides.length}`;
+      el.querySelector('.ap-progresso i').style.transform = `scaleX(${(i + 1) / slides.length})`;
+      el.querySelector('[data-ap="ant"]').disabled = i === 0;
+      el.querySelector('[data-ap="prox"]').disabled = i === slides.length - 1;
+      ajustar();
+      if (s.mapa) mapaSlide = MapaExegese.montar(palco.querySelector('.ap-mapa'), { leitura: true, vista: s.mapa.vista, elementos: s.mapa.elementos || [], salvar: async () => {} });
+      if (s.foto) {
+        const img = palco.querySelector('.ap-foto img');
+        urlFoto(s.foto.caminho).then(u => { img.src = u; }).catch(() => { img.replaceWith('Não foi possível abrir a foto.'); });
+      }
+    }
+    // no teclado e no passador de slides, um texto maior que a tela desce antes de trocar de slide
+    function andar(d, rolar) {
+      const c = palco.querySelector('.ap-corpo.sobra');
+      if (rolar && c) {
+        const falta = d > 0 ? c.scrollHeight - c.clientHeight - c.scrollTop : c.scrollTop;
+        if (falta > 4) { c.scrollBy({ top: d * c.clientHeight * 0.8, behavior: 'smooth' }); return; }
+      }
+      mostrar(n + d, d);
+    }
+    const tecla = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const noBotao = e.target.closest && e.target.closest('button, a');
+      const k = e.key;
+      let acao = null;
+      if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !noBotao)) acao = () => andar(1, true);
+      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp') acao = () => andar(-1, true);
+      else if (k === 'Home') acao = () => mostrar(0, -1);
+      else if (k === 'End') acao = () => mostrar(slides.length - 1, 1);
+      else if (k === 'Escape') acao = sair;
+      else if (k === 'Delete' || k === 'Backspace') acao = () => {};
+      if (acao) { e.preventDefault(); e.stopImmediatePropagation(); acao(); }
+    };
+    let tq = null;
+    palco.addEventListener('touchstart', (e) => {
+      tq = e.touches.length === 1 && !e.target.closest('.ap-mapa') ? [e.touches[0].clientX, e.touches[0].clientY] : null;
+    }, { passive: true });
+    palco.addEventListener('touchend', (e) => {
+      if (!tq) return;
+      const dx = e.changedTouches[0].clientX - tq[0], dy = e.changedTouches[0].clientY - tq[1]; tq = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) andar(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    let tr = null;
+    const redim = () => { clearTimeout(tr); tr = setTimeout(ajustar, 80); };
+    function fechar() {
+      if (!apresentando) return;
+      apresentando = false;
+      window.removeEventListener('keydown', tecla, true);
+      window.removeEventListener('resize', redim); window.removeEventListener('popstate', fechar);
+      clearTimeout(tr); limparMapa();
+      if (document.fullscreenElement === el) document.exitFullscreen().catch(() => {});
+      el.remove(); document.body.classList.remove('apresentando'); $app.inert = false;
+      if (botao.isConnected) botao.focus({ preventScroll: true });
+    }
+    // o "voltar" do celular fecha a apresentação em vez de sair do versículo
+    const sair = () => { if (history.state && history.state.apresentacao) history.back(); else fechar(); };
+    history.pushState({ apresentacao: true }, '');
+    window.addEventListener('popstate', fechar);
+    window.addEventListener('keydown', tecla, true);
+    window.addEventListener('resize', redim);
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ap]'); if (!b) return;
+      const a = b.dataset.ap;
+      if (a === 'ant') andar(-1);
+      if (a === 'prox') andar(1);
+      if (a === 'sair') sair();
+      if (a === 'tela') (document.fullscreenElement ? document.exitFullscreen() : el.requestFullscreen()).catch(() => {});
+    });
+    el.focus({ preventScroll: true });
+    mostrar(0);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (apresentando) ajustar(); });
   }
 
   // ------------------------------------------------------------------ fontes e licenças
