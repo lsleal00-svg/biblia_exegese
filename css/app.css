@@ -847,7 +847,7 @@ body.pode-instalar .icone[data-acao="instalar"] { display: inline-grid !importan
 .md-renomear input.erro { border-color: var(--perigo); }
 
 /* ---------- apresentar o versículo (slides) ---------- */
-.verso-acoes { margin-top: 14px; }
+.verso-acoes { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
 .btn-apresentar svg { width: 19px; height: 19px; }
 body.apresentando { overflow: hidden; }
 body.apresentando #toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
@@ -930,3 +930,30 @@ body.apresentando #toast { bottom: calc(118px + env(safe-area-inset-bottom)); }
 .ger-lista li:not(.vazio) { counter-increment: ger; }
 .ger-lista li:not(.vazio) span::before { content: counter(ger) ". "; color: var(--tinta-3); }
 @media (min-width: 900px) { .ap-blocos.varios { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .modal-gerar .modal-rodape { display: grid; grid-template-columns: 1fr 1fr; } .modal-gerar .modal-rodape .btn { padding: 11px 8px; } }
+
+/* ---------- visualizar (lista para estudo) ---------- */
+.vis { position: fixed; inset: 0; z-index: 1800; display: flex; flex-direction: column; background: var(--papel); color: var(--tinta); }
+.vis-topo { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--topo); color: #f3e7cf; }
+.vis-topo h1 { flex: 1; margin: 0; font-family: var(--serif); font-size: 24px; line-height: 1.1; }
+.vis-topo .btn svg { width: 17px; height: 17px; }
+.vis-topo .icone { width: 44px; height: 44px; }
+.vis-rolagem { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; outline: none; }
+.vis-folha { max-width: 780px; margin: 0 auto; padding: 28px 20px calc(80px + env(safe-area-inset-bottom)); font-family: var(--texto); font-size: 17px; line-height: 1.6; }
+.vis-verso + .vis-verso { margin-top: 56px; padding-top: 32px; border-top: 3px solid var(--tinta); }
+.vis h2 { margin: 0; font-family: var(--serif); font-size: 34px; line-height: 1.1; }
+.vis-texto { margin: 6px 0 0; font-style: italic; color: var(--tinta-2); }
+.vis-texto[lang] { font-style: normal; font-size: 22px; }
+.vis-palavra, .vis-geral { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--linha); }
+.vis h3 { margin: 0; font-family: var(--serif); font-size: 27px; line-height: 1.3; }
+.vis-orig { margin: 0 .2em; font-size: .92em; font-weight: 400; }
+.vis h3 i { font-family: var(--texto); font-size: 17px; font-weight: 400; color: var(--tinta-2); }
+.vis-refs { margin: 2px 0 0; font-family: 'Source Sans 3', sans-serif; font-weight: 600; color: #4b3c86; }
+.vis-sec { margin-top: 14px; }
+.vis h4 { margin: 0 0 4px; font-family: 'Source Sans 3', sans-serif; font-size: 17px; font-weight: 700; color: var(--s); }
+.vis ul { margin: 0; padding-left: 20px; }
+.vis li { margin-bottom: 14px; }
+.vis li::marker { color: var(--s); }
+.vis li p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.vis small { display: block; margin-top: 3px; font-family: 'Source Sans 3', sans-serif; font-size: 14px; line-height: 1.4; color: var(--tinta-2); }
+@media (max-width: 640px) { body:has(.modal-gerar):not(.apresentando) #toast { bottom: calc(140px + env(safe-area-inset-bottom)); } }

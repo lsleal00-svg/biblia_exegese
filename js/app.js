@@ -40,6 +40,7 @@
     eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     eyeOff: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.8-1.3"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>',
     tela: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18M5 4v11h14V4M12 15v3M8 21l4-3 4 3"/></svg>',
+    lista: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
     lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
     gh: '<svg viewBox="0 0 24 24" aria-hidden="true" class="fill"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5A10 10 0 0 0 12 2z"/></svg>'
   };
@@ -459,7 +460,7 @@
         </div>
         ${nt && !v.gr.length ? '<p class="nota-vers">Este versículo não está no texto grego da Nestle-Aland 28: a edição crítica o trata como acréscimo de manuscritos posteriores (ele aparece no Texto Majoritário e no Textus Receptus).</p>' : ''}
         ${nt && !v.gr.length && !laVerso ? '' : `<button class="link pequeno" data-acao="originais">${S.mostrarOriginais ? 'Ocultar' : 'Mostrar'} ${nt ? (ctx.dados.lex_la ? (v.gr.length ? 'grego e latim' : 'latim') : 'grego') : (ctx.dados.lex_la ? 'hebraico, grego e latim' : 'hebraico e grego')} do versículo</button>`}
-        <div class="verso-acoes"><button class="btn btn-apresentar" data-acao="apresentar">${I.tela}Apresentar</button></div>
+        <div class="verso-acoes"><button class="btn btn-apresentar" data-acao="apresentar">${I.tela}Apresentar</button><button class="btn sec btn-apresentar" data-acao="visualizar">${I.lista}Visualizar</button></div>
       </section>
       <div class="tabela-moldura">
         <div class="rolagem-topo" id="rolagem-topo" aria-hidden="true"><div></div></div>
@@ -474,6 +475,7 @@
       S.mostrarOriginais = !S.mostrarOriginais; store.set('originais', S.mostrarOriginais ? '1' : '0'); desenharExegese();
     };
     const bAp = $app.querySelector('[data-acao="apresentar"]'); bAp.onclick = () => apresentarVerso(bAp);
+    const bVis = $app.querySelector('[data-acao="visualizar"]'); bVis.onclick = () => apresentarVerso(bVis, 'lista');
     ligarTabela(); ligarInferior();
     if (S.aba === 'mapa') montarMapa();
     if (S.aba === 'fotos') preencherFotos();
@@ -1603,17 +1605,17 @@
     return { slides, vazios };
   }
 
-  async function apresentarVerso(botao) {
+  async function apresentarVerso(botao, como = 'slides') {
     if (apresentando) return;
     const hash = location.hash;
     botao.disabled = true;
     try {
       if (mapaAtual && mapaAtual.gravar) await mapaAtual.gravar();   // alteração do mapa ainda não gravada
       if (location.hash !== hash) return;   // mudou de versículo enquanto carregava
-      const slides = slidesDoVerso();
-      if (!slides.length) return toast('Ainda não há nada seu para apresentar neste versículo.');
-      abrirApresentacao(slides, botao);
-    } catch (e) { toast('Não foi possível abrir a apresentação: ' + e.message, true); }
+      const slides = como === 'lista' ? soTexto(slidesDoVerso()) : slidesDoVerso();
+      if (!slides.length) return toast(`Ainda não há ${como === 'lista' ? 'texto seu para visualizar' : 'nada seu para apresentar'} neste versículo.`);
+      if (como === 'lista') abrirVisualizar(slides, botao); else abrirApresentacao(slides, botao);
+    } catch (e) { toast('Não foi possível abrir: ' + e.message, true); }
     finally { botao.disabled = false; }
   }
 
@@ -1624,21 +1626,99 @@
     s.onerror = () => { delete scripts[src]; s.remove(); falha(new Error(`o arquivo ${src} não está no site`)); };
     document.head.appendChild(s);
   }));
-  let exportandoPptx = false;
-  async function exportarPptx(slides, botao) {
-    if (exportandoPptx) return;
-    exportandoPptx = true; botao.disabled = true; toast('Gerando o PowerPoint…');
+  function nomeArquivo(refs) {
+    return (refs.length === 1 ? refs[0] : `${refs[0]} e mais ${refs.length - 1}`).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
+  }
+  function baixar(blob, nome) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+  }
+  const refsDe = (slides) => [...new Set(slides.map(s => s.verso.ref))];
+  let exportando = false;
+  async function exportar(botao, programa, gerar) {
+    if (exportando) return;
+    exportando = true; botao.disabled = true; toast(`Gerando o ${programa}…`);
     try {
-      await Promise.all([carregarScript('vendor/pptxgen.bundle.js'), carregarScript('js/pptx.js')]);
-      const refs = [...new Set(slides.map(s => s.verso.ref))];
-      const nome = (refs.length === 1 ? refs[0] : `${refs[0]} e mais ${refs.length - 1}`).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase();
-      const { blob, falhas } = await window.gerarPptx(slides, { secoes: SECOES, urlFoto, titulo: refs.join('; ') });
-      const url = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = url; a.download = `apresentacao-${nome}.pptx`; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 20000);
-      if (falhas.length) toast('PowerPoint salvo, mas faltou: ' + falhas.join('; '), true); else toast('PowerPoint salvo');
-    } catch (e) { toast('Não foi possível gerar o PowerPoint: ' + e.message, true); }
-    finally { exportandoPptx = false; botao.disabled = false; }
+      const falhas = await gerar() || [];
+      if (falhas.length) toast(`${programa} salvo, mas faltou: ` + falhas.join('; '), true); else toast(`${programa} salvo`);
+    } catch (e) { toast(`Não foi possível gerar o ${programa}: ` + e.message, true); }
+    finally { exportando = false; botao.disabled = false; }
+  }
+  const exportarPptx = (slides, botao) => exportar(botao, 'PowerPoint', async () => {
+    await Promise.all([carregarScript('vendor/pptxgen.bundle.js'), carregarScript('js/pptx.js')]);
+    const refs = refsDe(slides), { blob, falhas } = await window.gerarPptx(slides, { secoes: SECOES, urlFoto, titulo: refs.join('; ') });
+    baixar(blob, `apresentacao-${nomeArquivo(refs)}.pptx`);
+    return falhas;
+  });
+  const exportarDocx = (slides, botao) => exportar(botao, 'Word', async () => {
+    await Promise.all([carregarScript('vendor/docx.iife.js'), carregarScript('js/docx-exportar.js')]);
+    const refs = refsDe(soTexto(slides));
+    baixar(await window.gerarDocx(agrupar(slides), { secoes: SECOES, titulo: refs.join('; ') }), `estudo-${nomeArquivo(refs)}.docx`);
+  });
+
+  // ---------------------------------------------- visualizar: o mesmo conteúdo dos slides em lista, para estudo
+  // sem mapas e sem fotos; na mesma ordem da apresentação
+  const soTexto = (slides) => slides.filter(s => !s.mapa && !s.foto);
+  function agrupar(slides) {
+    const versos = [];
+    soTexto(slides).forEach(s => {
+      let v = versos[versos.length - 1];
+      if (!v || v.verso !== s.verso) versos.push(v = { verso: s.verso, palavras: [], geral: [] });
+      let onde = v.geral;
+      if (s.palavra) {
+        let p = v.palavras[v.palavras.length - 1];
+        if (!p || p.palavra !== s.palavra) v.palavras.push(p = { palavra: s.palavra, secoes: [] });
+        onde = p.secoes;
+        if (s.sec === 'referencias') return;   // as referências já estão na própria palavra
+      }
+      let g = onde[onde.length - 1];
+      if (!g || g.sec !== s.sec) onde.push(g = { sec: s.sec, itens: [] });
+      if (s.blocos) g.itens.push(...s.blocos.map(b => ({ obra: b.titulo, texto: b.texto }))); else g.itens.push({ obra: s.obra, texto: s.texto, fonte: s.fonte });
+    });
+    return versos;
+  }
+  const langAttr = (id) => id === 'he' ? 'lang="he" dir="rtl"' : id === 'grc' ? 'lang="grc"' : '';
+  function listaHTML(slides) {
+    const secao = (g, tag) => `<section class="vis-sec" style="--s:${SECOES[g.sec].cor}"><${tag}>${h(SECOES[g.sec].nome)}</${tag}><ul>${g.itens.map(it =>
+      `<li>${it.obra ? `<b>${h(it.obra)}</b>` : ''}<p>${h(it.texto)}</p>${it.fonte ? `<small>${h(it.fonte)}</small>` : ''}</li>`).join('')}</ul></section>`;
+    return agrupar(slides).map(v => `<article class="vis-verso">
+      <h2>${h(v.verso.ref)}</h2><p class="vis-texto" ${langAttr(v.verso.idioma)}>${h(v.verso.texto)}</p>
+      ${v.palavras.map(({ palavra: p, secoes }) => `<section class="vis-palavra">
+        <h3>${p.pt ? `${h(p.pt)} ` : ''}<span class="vis-orig" ${langAttr(p.idioma)}>${h(p.orig)}</span> <i>${h(p.tr)}</i></h3>
+        ${p.refs ? `<p class="vis-refs">${h(p.refs)}</p>` : ''}${secoes.map(g => secao(g, 'h4')).join('')}</section>`).join('')}
+      ${v.geral.length ? `<div class="vis-geral"><h3>Informações gerais do versículo</h3>${v.geral.map(g => secao(g, 'h4')).join('')}</div>` : ''}
+    </article>`).join('');
+  }
+  function abrirVisualizar(slides, botao) {
+    if (apresentando) return;
+    apresentando = true;
+    const el = document.createElement('div');
+    el.className = 'vis'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Visualizar');
+    el.innerHTML = `<header class="vis-topo"><h1>Visualizar</h1><button class="btn sec pequeno" data-vis="docx">${I.baixar}Gerar texto</button>
+      <button class="icone claro" data-vis="sair" title="Fechar" aria-label="Fechar">${I.x}</button></header>
+      <div class="vis-rolagem" tabindex="0"><div class="vis-folha">${listaHTML(slides)}</div></div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('apresentando'); $app.inert = true; $modais.inert = true;
+    const tecla = (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); sair(); }
+      else if (e.key === 'Delete' || e.key === 'Backspace') e.stopImmediatePropagation();   // não chega ao mapa que está por baixo
+    };
+    function fechar() {
+      window.removeEventListener('keydown', tecla, true); window.removeEventListener('popstate', fechar);
+      apresentando = false;
+      el.remove(); document.body.classList.remove('apresentando'); $app.inert = false; $modais.inert = false;
+      if (botao.isConnected) botao.focus({ preventScroll: true });
+    }
+    const sair = () => { if (history.state && history.state.apresentacao) history.back(); else fechar(); };
+    history.pushState({ apresentacao: true }, '');
+    window.addEventListener('popstate', fechar);
+    window.addEventListener('keydown', tecla, true);
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-vis]'); if (!b) return;
+      if (b.dataset.vis === 'sair') sair(); else exportarDocx(slides, b);
+    });
+    el.querySelector('.vis-rolagem').focus({ preventScroll: true });
   }
 
   // ---------------------------------------------- tela de slides
@@ -1817,8 +1897,10 @@
           <label class="campo">Capítulo<select id="g-cap" disabled><option value="">—</option></select></label></div>
         <div id="g-vers"><p class="dica">Escolha o livro e o capítulo e toque nos versículos. A apresentação segue a ordem em que você tocar.</p></div>
         <h3 class="sub">Ordem da apresentação</h3><ol class="ger-lista" id="g-lista"></ol>`,
-      botoes: [{ texto: 'Exportar PPTX', classe: 'sec', acao: (el) => gerar(el, 'pptx') }, { texto: 'Apresentar', acao: (el) => gerar(el, 'slides') }]
+      botoes: [{ texto: 'Exportar PPTX', classe: 'sec', acao: () => gerar(0, 'pptx') }, { texto: 'Exportar DOCX', classe: 'sec', acao: () => gerar(1, 'docx') },
+        { texto: 'Visualizar', classe: 'sec', acao: () => gerar(2, 'lista') }, { texto: 'Apresentar', acao: () => gerar(3, 'slides') }]
     });
+    m.el.classList.add('modal-gerar');
     const q = (s) => m.el.querySelector(s), $l = q('#g-livro'), $c = q('#g-cap'), $v = q('#g-vers'), $lista = q('#g-lista');
     const botoes = [...m.el.querySelectorAll('.modal-rodape .btn')];
     const chave = (x) => `${x.livro.abrev}|${x.cap}|${x.ver}`;
@@ -1869,15 +1951,20 @@
       listar();
     };
     $lista.onclick = (e) => { const b = e.target.closest('[data-tira]'); if (b) { escolhidos.splice(+b.dataset.tira, 1); listar(); } };
-    async function gerar(el, como) {
-      const b = botoes[como === 'pptx' ? 0 : 1], nome = b.textContent;
+    async function gerar(k, como) {
+      const b = botoes[k], nome = b.textContent;
       botoes.forEach(x => { x.disabled = true; });
       try {
-        const { slides, vazios } = await slidesDaLista(escolhidos.slice(), (t) => { b.textContent = t; });
+        const lista = escolhidos.slice(), texto = como === 'lista' || como === 'docx';
+        const { slides: todos, vazios } = await slidesDaLista(lista, (t) => { b.textContent = t; });
+        const slides = texto ? soTexto(todos) : todos;
+        if (texto) { const com = new Set(slides.map(s => s.verso)); new Set(todos.map(s => s.verso)).forEach(v => { if (!com.has(v)) vazios.push(`${v.ref} (só tem mapa ou foto)`); }); }
         if (!m.el.isConnected) return false;
-        if (!slides.length) { toast('Os versículos escolhidos ainda não têm nada seu para apresentar.', true); return false; }
+        if (!slides.length) { toast('Os versículos escolhidos ainda não têm nada seu para mostrar.', true); return false; }
         if (vazios.length) toast(`Sem anotações, ficou de fora: ${vazios.join('; ')}`);
-        if (como === 'pptx') { b.textContent = 'Gerando…'; await exportarPptx(slides, b); } else abrirApresentacao(slides, b);
+        if (como === 'pptx') { b.textContent = 'Gerando…'; await exportarPptx(slides, b); }
+        else if (como === 'docx') { b.textContent = 'Gerando…'; await exportarDocx(slides, b); }
+        else if (como === 'lista') abrirVisualizar(slides, b); else abrirApresentacao(slides, b);
       } finally { b.textContent = nome; setTimeout(() => botoes.forEach(x => { x.disabled = !escolhidos.length; })); }
       return false;   // a janela continua aberta: ao sair dos slides, a seleção está ali
     }
